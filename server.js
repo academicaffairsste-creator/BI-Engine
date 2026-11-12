@@ -359,6 +359,24 @@ app.get('/api/metrics-catalog', (req, res) => {
   res.json({ version: cat.version, source: cat.source, generatedAt: cat.generatedAt, hasData: !!(profile && profile.sheets && profile.sheets.length), suggestDomain: MC.domainFor(req.query.dept, req.query.pos), domains });
 });
 
+// Kiểm tra Key Metrics đã chọn với dữ liệu đã import (chỉ tham khảo, không chặn chạy): chỉ số nào có thể thiếu cột/bảng để tính
+app.post('/api/runs/:id/metrics-check', (req, res) => {
+  const { id } = req.params; const run = safeId(id) && loadRun(id);
+  if (!run) return res.sendStatus(404);
+  const body = req.body || {};
+  const names = (Array.isArray(body.metrics) ? body.metrics : []).map((x) => String(x || '').trim()).filter(Boolean).slice(0, 60);
+  const wanted = Array.isArray(body.sheets) ? body.sheets.map(String) : null;
+  const prof = readJsonSafe(path.join(runDir(id), '00-input', 'profile.json')) || { sheets: [] };
+  const sheets = (prof.sheets || []).filter((s) => !wanted || wanted.includes(s.name));
+  const hasData = sheets.length > 0;
+  const items = names.map((name) => {
+    const m = MC.lookup(name); if (!m) return { name, status: 'unknown' };
+    const d = MC.fitDetail(m, { sheets });
+    return { name, status: d.level || 'unknown', missing: d.missing, formula: m.formula, description: m.description, domain: m.domainLabel || '' };
+  });
+  res.json({ hasData, sheets: sheets.map((s) => s.name), items });
+});
+
 app.post('/api/runs/:id/suggest', async (req, res) => {
   const { id } = req.params; const run = safeId(id) && loadRun(id);
   if (!run) return res.sendStatus(404);

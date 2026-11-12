@@ -284,7 +284,7 @@ function panel1() {
 
 function drawData() {
   const host = $('#data-view'); if (!host) return;
-  if (!A.data || A.data.busy) { host.innerHTML = ''; return; }
+  if (!A.data || A.data.busy) { host.innerHTML = ''; drawMetricCheck(); return; }
   const P = A.data.profile, multi = P.sheets.length > 1, sh = P.sheets[Math.min(A.pv, P.sheets.length - 1)];
   host.innerHTML = `${multi ? `<div class="lbl" style="margin:14px 0 8px">Chọn các bảng / sheet sẽ dùng <small style="font-weight:400;color:var(--mut)">(bấm vào thẻ để xem dữ liệu mẫu, tick để chọn dùng)</small></div>
       <div class="sheets">${P.sheets.map((s, i) => `<div class="sheetcard ${i === A.pv ? 'on' : ''}" data-i="${i}"><label class="chk" title="Dùng bảng này"><input type="checkbox" data-c="${i}" ${A.sheets.includes(s.name) ? 'checked' : ''}><span></span></label><div><b>${esc(s.name)}</b><small>${fmt(s.rowCount)} dòng · ${s.columns.length} cột</small></div></div>`).join('')}</div>`
@@ -292,12 +292,34 @@ function drawData() {
     <div class="lbl" style="margin:14px 0 6px">Dữ liệu mẫu — ${esc(sh.name)} <small style="font-weight:400;color:var(--mut)">(${Math.min(10, sh.sample.length)} / ${fmt(sh.rowCount)} dòng)</small></div>
     <div class="preview-tbl tall"><table><tr>${sh.columns.map((c) => `<th>${esc(c.name)}<br><small class="ty ${c.type}">${c.type}</small></th>`).join('')}</tr>${sh.sample.slice(0, 10).map((r) => `<tr>${sh.columns.map((c) => `<td>${esc(r[c.name] ?? '')}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${sh.columns.length || 1}" class="sub">Bảng không có dữ liệu</td></tr>`}</table></div>`;
   host.querySelectorAll('.sheetcard').forEach((c) => (c.onclick = (e) => { if (e.target.closest('.chk')) return; A.pv = +c.dataset.i; drawData(); }));
-  host.querySelectorAll('[data-c]').forEach((c) => (c.onchange = () => { const n = P.sheets[+c.dataset.c].name; A.sheets = c.checked ? [...new Set([...A.sheets, n])] : A.sheets.filter((x) => x !== n); refresh(); }));
+  host.querySelectorAll('[data-c]').forEach((c) => (c.onchange = () => { const n = P.sheets[+c.dataset.c].name; A.sheets = c.checked ? [...new Set([...A.sheets, n])] : A.sheets.filter((x) => x !== n); refresh(); drawMetricCheck(); }));
+  drawMetricCheck();
 }
+
+// Kiểm tra Key Metrics đã chọn với dữ liệu đã import (chỉ tham khảo, không chặn chạy)
+let mcSeq = 0;
+async function drawMetricCheck() {
+  const host = $('#metric-check'); if (!host) return;
+  const seq = ++mcSeq;
+  if (!A.data || A.data.busy || !A.sheets.length) { host.innerHTML = ''; return; }
+  if (!A.metrics.length) { host.innerHTML = '<div class="mck mck-hint">Chưa chọn Key Metrics — chọn ở bước <b>Key Metrics</b> để kiểm tra chỉ số nào tính được từ dữ liệu này.</div>'; return; }
+  let j; try { j = await jsend(`/api/runs/${await ensureRun()}/metrics-check`, 'POST', { metrics: A.metrics, sheets: A.sheets }); } catch { if (seq === mcSeq && $('#metric-check')) $('#metric-check').innerHTML = ''; return; }
+  const h = $('#metric-check'); if (seq !== mcSeq || !h) return;      // bỏ kết quả của lần gọi cũ
+  if (!j || !j.hasData) { h.innerHTML = ''; return; }
+  const by = (k) => j.items.filter((x) => x.status === k), ok = by('high'), part = by('partial'), none = by('none'), unk = j.items.filter((x) => x.status === 'unknown');
+  const bad = [...none, ...part], line = (x, cls) => `<div class="mck-i ${cls}"><b>${esc(x.name)}</b><span>${x.missing && x.missing.length ? 'chưa thấy cột cho: <u>' + x.missing.map(esc).join(', ') + '</u>' : 'chưa thấy dữ liệu phù hợp cho công thức này'}</span><code>${esc(x.formula || '')}</code></div>`;
+  h.innerHTML = `<div class="mck"><div class="mck-h"><b>Kiểm tra Key Metrics với dữ liệu</b>
+      <span class="mck-c good">✓ ${ok.length} tính được</span>${part.length ? `<span class="mck-c warnc">⚠ ${part.length} có thể thiếu dữ liệu</span>` : ''}${none.length ? `<span class="mck-c bad">✕ ${none.length} chưa thấy dữ liệu phù hợp</span>` : ''}${unk.length ? `<span class="mck-c">? ${unk.length} chưa kiểm tra được</span>` : ''}</div>
+    ${bad.length ? none.map((x) => line(x, 'bad')).join('') + part.map((x) => line(x, 'warnc')).join('') : (ok.length ? '<div class="mck-ok">✓ Các chỉ số trong danh mục đều có thể tính được từ dữ liệu đã chọn.</div>' : '')}
+    ${ok.length || unk.length ? `<details class="mck-d"><summary>${ok.length ? `Tính được (${ok.length})` : ''}${ok.length && unk.length ? ' · ' : ''}${unk.length ? `Chưa kiểm tra được (${unk.length})` : ''}</summary>${ok.map((x) => `<div class="mck-i"><b>${esc(x.name)}</b><span>${esc(x.description || '')}</span></div>`).join('')}${unk.map((x) => `<div class="mck-i"><b>${esc(x.name)}</b><span>chỉ số tự nhập, không có trong danh mục nên chưa kiểm tra được</span></div>`).join('')}</details>` : ''}
+    <div class="mck-f"><span class="sub" style="margin:0">Dựa trên tên cột nên chỉ mang tính tham khảo, không chặn chạy.</span>${bad.length ? '<button type="button" class="btn ghost sm" data-back>← Chọn lại Key Metrics</button>' : ''}</div></div>`;
+  const b = h.querySelector('[data-back]'); if (b) b.onclick = () => go(1);
+}
+
 function panel2() {
   $('#panel').innerHTML = `<div class="card wz-card"><div class="wz-title"><span class="fn-badge">3</span><div><h2>Import Data <small style="font-weight:500;color:var(--mut)">· Transformation · Modeling</small></h2><p class="sub" style="margin:0">Kéo thả hoặc chọn file CSV / Excel. Nếu có nhiều bảng, bạn chọn bảng sẽ dùng.</p></div></div>
     ${A.versions.length ? `<div class="warn-box">${verWarn()}</div>` : ''}
-    <div class="f"><label>File dữ liệu ${REQ} <small>— CSV hoặc Excel (.csv, .tsv, .xlsx, .xls)</small></label><div id="dz-data"></div></div><div id="data-view"></div>${foot()}</div>`;
+    <div class="f"><label>File dữ liệu ${REQ} <small>— CSV hoặc Excel (.csv, .tsv, .xlsx, .xls)</small></label><div id="dz-data"></div></div><div id="data-view"></div><div id="metric-check"></div>${foot()}</div>`;
   dz($('#dz-data'), {
     slot: 'data', exts: ['csv', 'tsv', 'xlsx', 'xls', 'xlsm'], title: 'Kéo thả file dữ liệu vào đây hoặc bấm để chọn', hint: '.csv · .tsv · .xlsx · .xls', minBusy: 1100, busyText: 'Đang tải và đọc dữ liệu…',
     get: () => A.data, set: (v) => { A.data = v; if (v && !v.busy) { A.sheets = v.profile.sheets.map((s) => s.name); A.pv = 0; } if (!v) A.sheets = []; drawData(); },
