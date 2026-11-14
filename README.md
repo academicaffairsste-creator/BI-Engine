@@ -181,6 +181,26 @@ npm test
 
 Bộ test (`tests/`) gồm: làm sạch dữ liệu (CSV `;`, số kiểu `1.234,56`, ngày `dd/mm/yyyy`, tiêu đề gộp, PK/FK lệch định dạng, bảng rộng, tiêu đề tiếng Việt), sinh DAX, dựng PBIP ở ba chế độ (không template / `sale` / `hr`), validator, EDA, hồ sơ người xem, Evaluator. Test chạy offline, không gọi model.
 
+## Agent chuyên trách (Claude Code)
+
+Các việc lặp lại của dự án được đóng gói thành subagent trong `.claude/agents/` — gọi đúng agent cho từng tác vụ đơn lẻ (vd. "dùng bie-etl-engineer sửa ..."):
+
+| Agent | Dùng khi |
+|---|---|
+| `bie-etl-engineer` | Làm sạch dữ liệu, tên cột/bảng chuẩn hóa, `column-map.json`, chặng 3 |
+| `bie-metrics-specialist` | Danh mục chỉ số BI, định nghĩa tiếng Việt, kiểm tra chỉ số với dữ liệu, chặng 2 |
+| `bie-dashboard-builder` | Dựng PBIP từ template, bố cục/đa dạng hóa biểu đồ, dọn template, chặng 4 |
+| `bie-ui-designer` | Giao diện, CSS, animation workflow, theme sáng/tối, hiệu năng |
+| `bie-flow-orchestrator` | `server.js`: prompt, trạng thái run, cổng Version, Evaluator, Claude CLI |
+| `bie-release-manager` | Cài đặt, tự cập nhật, token GitHub, quy tắc commit/push |
+| `bie-skill-author` | Viết/sửa SKILL, tiêu chí nghiệm thu, ruleset, quy định cho model |
+| `bie-qa-tester` | Chạy `npm test`, thử giao diện bằng Chrome headless, tái hiện lỗi |
+| `bie-docs-writer` | Tài liệu Word (đặc tả, phiếu học viên), README |
+
+Thư mục `.claude/` (agent, hook, cài đặt quyền) là cấu hình cục bộ của từng máy, nằm ngoài Git (`.gitignore`) — muốn dùng trên máy khác phải chép tay.
+
+Mỗi agent tự mang theo phạm vi file, quy tắc cứng và bài học đã trả giá của mảng mình, kèm quy ước chung (tiếng Việt, không commit khi chưa được yêu cầu, không kill hàng loạt node).
+
 ## Xử lý sự cố
 
 | Triệu chứng | Cách xử lý |
