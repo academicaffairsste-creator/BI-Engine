@@ -43,9 +43,10 @@ async function vHome(id) {
   const N = nodes.length;
   view.innerHTML = `
   <div class="card homebar">
-    <div class="home-hero"><small>Business Intelligence Engine</small>
+    <div class="home-top"><div class="home-hero"><small>Business Intelligence Engine</small>
       <h2>${(() => { let n = ''; try { n = localStorage.getItem('bie-user') || ''; } catch {} return n ? `Welcome back, <em>${esc(n.split(' ')[0])}</em>` : 'Turn raw data into a <em>story</em>'; })()}</h2>
       <p>Four stages — Business Context, Key Metrics, Data and Dashboard — take a CSV or Excel file all the way to a Power BI project.</p></div>
+      <div class="hs-wrap" aria-hidden="false">${typeof heroScene === 'function' ? heroScene() : ''}</div></div>
     <div class="hb-strip">
       <div class="hb-cur"><span class="hb-lbl">Lần chạy hiện tại</span><b id="hb-title">Chưa có lần chạy nào</b><span id="hb-sub">Tải file dữ liệu để bắt đầu.</span></div>
       <div class="hb-ctl">
