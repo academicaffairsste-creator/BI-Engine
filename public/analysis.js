@@ -471,6 +471,7 @@ function render() {
   bindFoot(); refresh();
   if (A.step === 1) { drawSug('metrics'); drawSug('dimensions'); }
   window.scrollTo({ top: 0 });
+  if (typeof heroHint === 'function') heroHint('step' + A.step);
 }
 function vAnalysis() {
   $('#title').textContent = 'Analysis'; setMeter(null);

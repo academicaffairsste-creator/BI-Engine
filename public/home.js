@@ -46,7 +46,7 @@ async function vHome(id) {
     <div class="home-top"><div class="home-hero"><small>Business Intelligence Engine</small>
       <h2>${(() => { let n = ''; try { n = localStorage.getItem('bie-user') || ''; } catch {} return n ? `Welcome back, <em>${esc(n.split(' ')[0])}</em>` : 'Turn raw data into a <em>story</em>'; })()}</h2>
       <p>Four stages — Business Context, Key Metrics, Data and Dashboard — take a CSV or Excel file all the way to a Power BI project.</p></div>
-      <div class="hs-wrap" aria-hidden="false">${typeof heroScene === 'function' ? heroScene() : ''}</div></div>
+      <div class="hs-wrap">${typeof heroScene === 'function' ? heroScene() : ''}</div></div>
     <div class="hb-strip">
       <div class="hb-cur"><span class="hb-lbl">Lần chạy hiện tại</span><b id="hb-title">Chưa có lần chạy nào</b><span id="hb-sub">Tải file dữ liệu để bắt đầu.</span></div>
       <div class="hb-ctl">
@@ -65,6 +65,7 @@ async function vHome(id) {
     <div class="legend"><span><i class="lg pending"></i>Chờ</span><span><i class="lg running"></i>Đang chạy</span><span><i class="lg done"></i>Hoàn thành</span><span><i class="lg error"></i>Lỗi (bấm để xem)</span></div></div>
   <div class="card"><h2>Tổng quan các chặng</h2><p class="sub">Cập nhật theo thời gian thực.</p><div style="overflow:auto"><table class="tbl" id="htbl"></table></div></div>`;
 
+  if (typeof heroMount === 'function') heroMount(view);
   const flow = $('#flow'), svg = $('#edges'), nodeEls = [...view.querySelectorAll('.fnode')];
   let run = null, prev = {}, lastStates = [], lastSig = '';
   const states = (r) => nodes.map((n, i) => {
@@ -145,6 +146,7 @@ async function vHome(id) {
     $('#hb-title').textContent = r ? (String(r.form?.requirement || '').replace(/^\[file\]\s*/, '').trim() || r.file || 'Lần chạy không tên') : 'Chưa có lần chạy nào';
     $('#hb-sub').textContent = r ? [r.file, fmtDT(r.startedAt || r.createdAt), `${(r.stages || []).filter((x) => x.status === 'done').length}/${(r.stages || []).length || 4} chặng xong`].filter(Boolean).join(' · ') : 'Tải file dữ liệu để bắt đầu.';
     $('#hb-pill').innerHTML = r ? statusPill(r.running ? 'running' : r.status) : '';
+    if (typeof heroRunUpdate === 'function') heroRunUpdate(r);
     const pct = t?.contextWindow ? Math.min(100, (t.maxContext / t.contextWindow) * 100) : 0;
     const setH = (el, html) => { if (el.__h !== html) { el.__h = html; el.innerHTML = html; } };
     setH($('#hstats'), `

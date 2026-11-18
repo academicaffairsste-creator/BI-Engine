@@ -281,6 +281,7 @@ async function route() {
   stopPoll(); window.onresize = null; window.ondragover = null; window.ondrop = null; closeModal();
   const [v, arg] = (location.hash.slice(1) || 'home').split('/');
   document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('on', a.dataset.v === v));
+  if (typeof orbRoute === 'function') orbRoute(v === 'new' ? 'analysis' : v);
   try {
     if (v === 'home') await vHome(arg);
     else if (v === 'analysis' || v === 'new') { if (v === 'new') { location.replace('#analysis'); return; } vAnalysis(); }
