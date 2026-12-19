@@ -16,3 +16,11 @@ File này được nạp vào mọi chặng. Web app tự ghi thêm một dòng 
 - 2026-11-09 08:38 · run 20261109081846-c8ih · file  · "Hãy phân tích doanh thu, lợi nhuận" · 203676 tokens
 
 - 2026-11-09 09:09 · run 20261109090336-ford · file 4.SalesManagement.xlsx · "Phân tích doanh thu" · 180359 tokens
+
+- 2026-11-17 08:41 · run 20261117083507-dgft · file Candy Sales.xlsx · "phân tích doanh thu" · 195317 tokens
+
+- 2026-11-18 07:51 · run 20261118074514-ih6y · file Candy Sales.xlsx · "Phân tích doanh thu và lợi nhuận" · 191833 tokens
+
+- 2026-11-20 07:39 · run 20261120073447-2b15 · file Candy Sales.xlsx · "Phân tích doanh thu" · 204577 tokens
+
+- 2026-12-19 04:40 · run 20261219043355-o5oc · file Candy Sales.xlsx · "doanh thu" · 247666 tokens
