@@ -17,6 +17,8 @@ Model (Claude, qua `claude` CLI) lo phần suy luận; **script xác định** l
 
 ## Cài đặt và chạy
 
+**Windows — bật bằng một cú bấm:** bấm đúp **`start.bat`** (hoặc lối tắt *BIE - Start* ngoài Desktop). File tự cài thư viện lần đầu, bật server (cổng 6688, bận thì cổng kế tiếp) và mở trình duyệt; nếu BIE đã chạy rồi thì chỉ mở trình duyệt. Tắt bằng **`stop.bat`** (chỉ tắt đúng BIE của thư mục này).
+
 ```bash
 npm install
 npm start            # http://localhost:6688
