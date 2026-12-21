@@ -21,6 +21,7 @@ if (!runDir || !stageDir) { console.error('Usage: node pre.js <runDir> <stageDir
 
 const run = JSON.parse(fs.readFileSync(path.join(runDir, 'run.json'), 'utf8'));
 const inDir = path.join(runDir, '00-input');
+let srcExt = '';   // đuôi file của nguồn đang làm sạch (R9 chỉ kiểm tra được màu nền với Excel)
 const wanted = (run.form && run.form.sheets && run.form.sheets.length) ? run.form.sheets : null;
 
 // ---------- tiện ích ----------
@@ -45,15 +46,30 @@ const safeTable = (s) => String(s).replace(/['"\\\/:*?<>|\[\]\r\n]+/g, ' ').repl
 const isoDate = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 const isoDateTime = (d) => `${isoDate(d)} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
 
-// ---------- tìm file dữ liệu ----------
-function findDataFile() {
-  const dirs = [path.join(inDir, 'data'), inDir];
-  for (const d of dirs) {
+// ---------- tìm file dữ liệu (có thể nhiều file: nhiều CSV, hoặc Excel nhiều sheet / Excel Table) ----------
+const DS = require(path.join(process.env.BIE_ROOT || path.resolve(__dirname, '..', '..', '..'), 'lib', 'datasrc.js'));
+function findDataFiles() {
+  for (const d of [path.join(inDir, 'data'), inDir]) {
     if (!fs.existsSync(d)) continue;
-    const f = fs.readdirSync(d).find((n) => /\.(csv|tsv|xlsx|xls|xlsm)$/i.test(n) && (!run.file || n === run.file || d.endsWith('data')));
-    if (f) return path.join(d, f);
+    let names = fs.readdirSync(d).filter((n) => DS.DATA_RE.test(n) && fs.statSync(path.join(d, n)).isFile()).sort();
+    if (d === inDir && run.file) names = names.filter((n) => n === run.file);
+    if (names.length) return names.map((n) => ({ name: n, path: path.join(d, n), buf: fs.readFileSync(path.join(d, n)) }));
   }
-  return null;
+  return [];
+}
+// Đọc 1 file thành workbook. CSV đọc ở dạng chuỗi thô (raw) để parseNumber/parseDate của script quyết định kiểu:
+// tránh SheetJS tự đoán sai "1.234,56" → 1.23456 hoặc "01/02/2025" theo kiểu Mỹ + lệch múi giờ.
+function readWb(f) {
+  const ext = path.extname(f.name).toLowerCase();
+  if (ext === '.csv' || ext === '.tsv') {
+    const txt = f.buf.toString('utf8').replace(/^\ufeff/, '');
+    const first = txt.split(/\r?\n/, 1)[0] || '';
+    const cnt = (ch) => (first.match(new RegExp('\\' + ch, 'g')) || []).length;
+    let FS = ext === '.tsv' ? '\t' : ',';
+    if (ext === '.csv') { const sc = cnt(';'), cc = cnt(','), tc = cnt('\t'); if (tc > cc && tc > sc) FS = '\t'; else if (sc > cc) FS = ';'; }
+    return XLSX.read(txt, { type: 'string', raw: true, FS });
+  }
+  return XLSX.read(f.buf, { type: 'buffer', cellNF: true, cellFormula: true, cellStyles: true });
 }
 
 // ---------- đọc một sheet thành lưới ô, kèm thông tin ô gộp / công thức / màu nền ----------
@@ -203,7 +219,7 @@ function cleanSheet(name, grid) {
   colorRows.forEach((gr, ri) => colKeep.forEach((c, k) => { const f = grid.fills[gr + ',' + c]; if (f) { (fillsByCol[k] = fillsByCol[k] || new Set()).add(f); } }));
   const colored = Object.keys(fillsByCol).filter((k) => fillsByCol[k].size >= 2);
   if (colored.length) setRule(8, 'warn', `Cột ${colored.map((k) => names[k]).join(', ')} có ≥2 màu nền khác nhau — có thể đang dùng màu để phân loại; cần tạo cột phân loại thật`);
-  else if (/\.(xlsx|xls|xlsm)$/i.test(run.file || '')) setRule(8, 'pass', 'Không phát hiện màu nền phân loại (script chỉ kiểm tra được màu nền ô)');
+  else if (/^\.(xlsx|xls|xlsm)$/i.test(srcExt)) setRule(8, 'pass', 'Không phát hiện màu nền phân loại (script chỉ kiểm tra được màu nền ô)');
   else setRule(8, 'pass', 'CSV không chứa định dạng');
 
   // R8 dòng tổng cộng / tổng phụ
@@ -425,31 +441,21 @@ function refreshStats(t) {
 (function main() {
   fs.mkdirSync(path.join(stageDir, 'clean'), { recursive: true });
   for (const f of fs.readdirSync(path.join(stageDir, 'clean'))) fs.rmSync(path.join(stageDir, 'clean', f), { force: true });
-  const file = findDataFile();
-  if (!file) { console.error('Không tìm thấy file dữ liệu trong ' + inDir); process.exit(3); }
-  const ext = path.extname(file).toLowerCase();
-  let wb;
-  if (ext === '.csv' || ext === '.tsv') {
-    const txt = fs.readFileSync(file, 'utf8').replace(/^\ufeff/, '');
-    // Đọc CSV ở dạng chuỗi thô (raw) để parseNumber/parseDate của script quyết định kiểu:
-    // tránh SheetJS tự đoán sai "1.234,56" → 1.23456 hoặc "01/02/2025" theo kiểu Mỹ + lệch múi giờ.
-    const first = txt.split(/\r?\n/, 1)[0] || '';
-    const cnt = (ch) => (first.match(new RegExp('\\' + ch, 'g')) || []).length;
-    let FS = ext === '.tsv' ? '\t' : ',';
-    if (ext === '.csv') { const sc = cnt(';'), cc = cnt(','), tc = cnt('\t'); if (tc > cc && tc > sc) FS = '\t'; else if (sc > cc) FS = ';'; }
-    wb = XLSX.read(txt, { type: 'string', raw: true, FS });
-  } else wb = XLSX.read(fs.readFileSync(file), { type: 'buffer', cellNF: true, cellFormula: true, cellStyles: true });
-  let names = wb.SheetNames.slice();
-  if (wanted) { const w = names.filter((n) => wanted.includes(n)); if (w.length) names = w; }
-  const baseName = path.basename(file, ext);
+  const files = findDataFiles();
+  if (!files.length) { console.error('Không tìm thấy file dữ liệu trong ' + inDir); process.exit(3); }
+  let srcs = DS.enumerate(files, readWb);
+  const w = wanted ? srcs.filter((s) => wanted.includes(s.name)) : [];
+  // chưa chọn gì (hoặc không khớp tên nào): dùng cả CSV + sheet, không tự thêm Excel Table (trùng dữ liệu với sheet chứa nó)
+  srcs = w.length ? w : srcs.filter((s) => s.kind !== 'table');
 
   const tables = [];
-  for (const sn of names) {
-    const grid = loadGrid(wb.Sheets[sn]);
-    const tname = safeTable((ext === '.csv' || ext === '.tsv') ? baseName : sn);
+  for (const src of srcs) {
+    const grid = loadGrid(src.ws);
+    const tname = safeTable(src.name);
+    srcExt = path.extname(src.file).toLowerCase();
     const res = cleanSheet(tname, grid);
-    res.fileName = safeFile(tname) + '.csv'; res.sourceSheet = sn;
-    if (res.table.rows.length === 0 && res.table.header.length === 0) { console.error(`Sheet "${sn}" không có dữ liệu — bỏ qua`); continue; }
+    res.fileName = safeFile(tname) + '.csv'; res.sourceSheet = src.name;
+    if (res.table.rows.length === 0 && res.table.header.length === 0) { console.error(`Nguồn "${src.name}" không có dữ liệu — bỏ qua`); continue; }
     tables.push(res);
   }
   if (!tables.length) { console.error('Không có bảng dữ liệu hợp lệ'); process.exit(4); }
@@ -479,7 +485,7 @@ function refreshStats(t) {
   // ----- ghi file -----
   tables.forEach((t) => fs.writeFileSync(path.join(stageDir, 'clean', t.fileName), toCsv(t.table), 'utf8'));
   const checks = {
-    sourceFile: path.basename(file),
+    sourceFile: files.map((f) => f.name).join(', '),
     tables: tables.map((t) => ({
       name: t.name, file: 'clean/' + t.fileName, rowsBefore: t.rowsBefore, rowsAfter: t.rowsAfter,
       columns: t.table.cols.map((c) => ({ name: c.name, type: c.type, nulls: c.nulls, distinct: c.distinct, unique: !!c.unique, min: c.min, max: c.max, sum: c.sum, examples: c.examples, mixed: c.mixed })),

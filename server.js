@@ -80,10 +80,14 @@ function readForProfile(buf, filename) {
   }
   return wb;
 }
-function profileData(buf, filename) {
-  const wb = readForProfile(buf, filename);
-  const sheets = wb.SheetNames.map((name) => {
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { defval: null, raw: true });
+const DS = require('./lib/datasrc.js');
+// files: [{ name, buf }] — mọi file dữ liệu của run; mỗi file CSV là 1 bảng, mỗi sheet / Excel Table của file Excel là 1 bảng
+function profileData(files) {
+  if (!Array.isArray(files)) files = [{ name: arguments[1], buf: arguments[0] }];   // tương thích cách gọi cũ: profileData(buf, filename)
+  const srcs = DS.enumerate(files, (f) => readForProfile(f.buf, f.name));
+  const sheets = srcs.map((src) => {
+    const name = src.name;
+    const rows = XLSX.utils.sheet_to_json(src.ws, { defval: null, raw: true });
     const cols = rows.length ? Object.keys(rows[0]) : [];
     const columns = cols.map((c) => {
       const vals = rows.map((r) => r[c]);
@@ -106,9 +110,9 @@ function profileData(buf, filename) {
       return info;
     });
     const sample = rows.slice(0, 20).map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [String(k).replace(/\s+/g, ' ').trim(), v instanceof Date ? v.toISOString().slice(0, 10) : v])));
-    return { name, rowCount: rows.length, columns, sample };
+    return { name, kind: src.kind, file: src.file, sheet: src.sheet, ...(src.ref ? { ref: src.ref } : {}), rowCount: rows.length, columns, sample };
   });
-  return { filename, sheets };
+  return { filename: files.map((f) => f.name).join(', '), files: files.map((f) => f.name), sheets };
 }
 
 // ---------- API: meta / docs / skills ----------
@@ -262,6 +266,55 @@ app.post('/api/runs', (req, res) => {
   res.json({ runId: id });
 });
 
+// ---------- Dữ liệu: NHIỀU file (nhiều CSV, hoặc 1 Excel nhiều sheet/table, hoặc trộn) ----------
+// Mọi file nằm trong 00-input/data/; mỗi lần tải lên là THÊM file (cùng tên thì thay). profile.json luôn dựng lại từ toàn bộ file đang có.
+const dataDirOf = (id) => path.join(runDir(id), '00-input', 'data');
+const dataFilesOf = (id) => { const d = dataDirOf(id); return fs.existsSync(d) ? fs.readdirSync(d).filter((n) => DS.DATA_RE.test(n)).sort().map((n) => ({ name: n, buf: fs.readFileSync(path.join(d, n)) })) : []; };
+function rebuildData(run) {
+  const files = dataFilesOf(run.id), inDir = path.join(runDir(run.id), '00-input');
+  if (!files.length) { fs.rmSync(path.join(inDir, 'profile.json'), { force: true }); run.file = ''; saveRun(run); return null; }
+  const profile = profileData(files);
+  if (!profile.sheets.length) throw new Error('Không có bảng dữ liệu trong file đã chọn');
+  wr(path.join(inDir, 'profile.json'), JSON.stringify(profile, null, 2));
+  run.file = files.length === 1 ? files[0].name : `${files[0].name} + ${files.length - 1} file`; saveRun(run);
+  const size = files.reduce((n, f) => n + f.buf.length, 0);
+  return { name: run.file, size, ext: files.length === 1 ? path.extname(files[0].name).slice(1).toLowerCase() : 'multi', files: files.map((f) => ({ name: f.name, size: f.buf.length, ext: path.extname(f.name).slice(1).toLowerCase() })), profile };
+}
+const DATA_EXTS = ['csv', 'tsv', 'xlsx', 'xls', 'xlsm'];
+const safeFileName = (n) => path.basename(String(n).replace(/\\/g, '/')).replace(/[\x00-\x1f<>:"|?*]/g, '_');
+app.post('/api/runs/:id/data', upload.array('files', 40), (req, res) => {
+  const { id } = req.params;
+  if (!safeId(id)) return res.sendStatus(400);
+  const run = loadRun(id); if (!run) return res.sendStatus(404);
+  const list = req.files || []; if (!list.length) return res.status(400).json({ error: 'Chưa có file' });
+  const items = list.map((f) => ({ name: safeFileName(Buffer.from(f.originalname, 'latin1').toString('utf8')), buf: f.buffer }));
+  for (const it of items) {
+    const ext = path.extname(it.name).slice(1).toLowerCase();
+    if (!DATA_EXTS.includes(ext)) return res.status(400).json({ error: `Dữ liệu: "${it.name}" không hợp lệ — chỉ nhận file ${DATA_EXTS.map((e) => '.' + e).join(', ')}` });
+  }
+  const dir = dataDirOf(id); fs.mkdirSync(dir, { recursive: true });
+  const before = dataFilesOf(id);
+  const written = [];
+  try {
+    for (const it of items) { const p = path.join(dir, it.name); fs.writeFileSync(p, it.buf); written.push(it.name); }
+    const out = rebuildData(run);
+    return res.json(out);
+  } catch (e) {
+    // file mới làm hỏng việc đọc dữ liệu → khôi phục trạng thái trước đó
+    for (const n of written) fs.rmSync(path.join(dir, n), { force: true });
+    for (const f of before) if (written.includes(f.name)) fs.writeFileSync(path.join(dir, f.name), f.buf);
+    try { rebuildData(run); } catch {}
+    return res.status(400).json({ error: e.message });
+  }
+});
+app.delete('/api/runs/:id/data/:name', (req, res) => {
+  const { id, name } = req.params;
+  if (!safeId(id) || !loadRun(id)) return res.sendStatus(400);
+  const run = loadRun(id);
+  fs.rmSync(path.join(dataDirOf(id), safeFileName(name)), { force: true });
+  try { res.json({ ok: true, data: rebuildData(run) }); } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
 app.post('/api/runs/:id/files/:slot', upload.single('file'), async (req, res) => {
   const { id, slot } = req.params;
   if (!safeId(id) || !SLOTS[slot]) return res.sendStatus(400);
@@ -321,8 +374,8 @@ app.post('/api/runs/:id/files/:slot', upload.single('file'), async (req, res) =>
       wr(path.join(inDir, slot + '.txt'), text);
       return res.json({ ...base, ...extra, chars: text.length, tokens: estTokens(text), truncated, preview: text.slice(0, 500) });
     }
-    if (slot === 'data') {
-      const profile = profileData(req.file.buffer, name);
+    if (slot === 'data') {   // đường cũ (1 file, thay toàn bộ); giao diện mới dùng POST /api/runs/:id/data
+      const profile = profileData([{ name, buf: req.file.buffer }]);
       if (!profile.sheets.length) throw new Error('File không có bảng dữ liệu');
       wr(path.join(inDir, 'profile.json'), JSON.stringify(profile, null, 2));
       run.file = name; saveRun(run);

@@ -282,16 +282,79 @@ function panel1() {
   if (window.MetricsPicker) A.redrawCat = window.MetricsPicker.mount($('#cat-metrics'), () => A, () => { A.redraw.metrics(); drawSug('metrics'); refresh(); });
 }
 
+// ---------- Dữ liệu: chọn NHIỀU file (nhiều CSV, hoặc 1 Excel nhiều sheet / table, hoặc trộn) ----------
+const DATA_EXTS = ['csv', 'tsv', 'xlsx', 'xls', 'xlsm'];
+const dataTotal = (d) => d.files.reduce((n, f) => n + (f.size || 0), 0);
+let dataErr = '';
+function drawDataZone() {
+  const host = $('#dz-data'); if (!host) return;
+  const d = A.data, files = d && !d.busy ? d.files || [] : [];
+  const chips = files.map((f) => `<div class="fcard" style="padding:8px 12px"><div class="fc-ico"><span class="ext">${esc((f.ext || '').toUpperCase())}</span></div><div class="fc-main"><b>${esc(f.name)}</b><span>${fsize(f.size)}</span></div><button class="icon-btn sm" data-rmf="${esc(f.name)}" title="Gỡ file này" aria-label="Gỡ ${esc(f.name)}">✕</button></div>`).join('');
+  host.innerHTML = (d && d.busy ? `<div class="fcard busy"><div class="fc-ico"><span class="spin"></span></div><div class="fc-main"><b>${esc(d.name)}</b><span>Đang tải và đọc dữ liệu…</span><div class="bar"><i></i></div></div></div>` : '') +
+    (files.length ? `<div style="display:grid;gap:8px;margin-bottom:10px">${chips}</div>` : '') +
+    (d && d.busy ? '' : `<div class="drop" tabindex="0" role="button"${files.length ? ' style="padding:14px"' : ''}><b>${files.length ? '＋ Thêm file dữ liệu' : 'Kéo thả file dữ liệu vào đây hoặc bấm để chọn'}</b><span>${files.length ? 'có thể chọn nhiều file CSV cùng lúc' : '.csv · .tsv · .xlsx · .xls — CSV chọn được nhiều file; Excel nhiều sheet/table thì chọn bảng ở bên dưới'}</span></div><input type="file" hidden multiple accept="${DATA_EXTS.map((e) => '.' + e).join(',')}">`) +
+    (dataErr ? `<div class="dz-err">${esc(dataErr)}</div>` : '');
+  const dd = host.querySelector('.drop'), inp = host.querySelector('input[type=file]');
+  if (dd) {
+    dd.onclick = () => inp.click(); dd.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } };
+    inp.onchange = () => { if (inp.files.length) addDataFiles([...inp.files]); inp.value = ''; };
+    dd.ondragover = (e) => { e.preventDefault(); dd.classList.add('over'); }; dd.ondragleave = () => dd.classList.remove('over');
+    dd.ondrop = (e) => { e.preventDefault(); dd.classList.remove('over'); if (e.dataTransfer.files.length) addDataFiles([...e.dataTransfer.files]); };
+  }
+  host.querySelectorAll('[data-rmf]').forEach((b) => (b.onclick = () => removeDataFile(b.dataset.rmf)));
+}
+// nhận kết quả từ server: giữ lựa chọn bảng cũ còn tồn tại; bảng mới (trừ Excel Table) được chọn sẵn
+function applyData(res) {
+  const prev = A.data && A.data.profile ? A.data.profile.sheets.map((s) => s.name) : [];
+  if (!res || !res.files || !res.files.length) { A.data = null; A.sheets = []; A.pv = 0; return; }
+  A.data = res; const names = res.profile.sheets.map((s) => s.name);
+  A.sheets = [...A.sheets.filter((n) => names.includes(n)), ...res.profile.sheets.filter((s) => !prev.includes(s.name) && s.kind !== 'table').map((s) => s.name)];
+  if (!A.sheets.length) A.sheets = res.profile.sheets.filter((s) => s.kind !== 'table').map((s) => s.name);
+  A.pv = Math.min(A.pv || 0, names.length - 1);
+}
+async function addDataFiles(list) {
+  const bad = list.filter((f) => !DATA_EXTS.includes(f.name.split('.').pop().toLowerCase()));
+  if (bad.length) { dataErr = `"${bad[0].name}" không hợp lệ — chỉ nhận ${DATA_EXTS.map((e) => '.' + e).join(', ')}`; toast(dataErr); drawDataZone(); return; }
+  const big = list.find((f) => f.size >= 100 * 1048576); if (big) { dataErr = `"${big.name}" nặng ${fsize(big.size)} — mỗi file phải nhỏ hơn 100MB`; toast(dataErr); drawDataZone(); return; }
+  dataErr = ''; const keep = A.data && !A.data.busy ? A.data : null;
+  A.data = { ...(keep || {}), busy: true, name: list.length === 1 ? list[0].name : `${list.length} file`, size: list.reduce((n, f) => n + f.size, 0) }; drawDataZone(); drawData();
+  const t0 = Date.now();
+  try {
+    const id = await ensureRun(); const fd = new FormData(); list.forEach((f) => fd.append('files', f, f.name));
+    const r = await fetch(`/api/runs/${id}/data`, { method: 'POST', body: fd }); const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    const wait = 700 - (Date.now() - t0); if (wait > 0) await sleep(wait);
+    A.data = keep; applyData(j);
+  } catch (e) { A.data = keep; dataErr = e.message; toast('Lỗi: ' + e.message); }
+  drawDataZone(); drawData(); refresh();
+}
+async function removeDataFile(name) {
+  try {
+    const r = await fetch(`/api/runs/${A.runId}/data/${encodeURIComponent(name)}`, { method: 'DELETE' }); const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    applyData(j.data);
+  } catch (e) { dataErr = e.message; toast('Lỗi: ' + e.message); }
+  drawDataZone(); drawData(); refresh();
+}
+
 function drawData() {
   const host = $('#data-view'); if (!host) return;
   if (!A.data || A.data.busy) { host.innerHTML = ''; drawMetricCheck(); return; }
   const P = A.data.profile, multi = P.sheets.length > 1, sh = P.sheets[Math.min(A.pv, P.sheets.length - 1)];
-  host.innerHTML = `${multi ? `<div class="lbl" style="margin:14px 0 8px">Chọn các bảng / sheet sẽ dùng <small style="font-weight:400;color:var(--mut)">(bấm vào thẻ để xem dữ liệu mẫu, tick để chọn dùng)</small></div>
-      <div class="sheets">${P.sheets.map((s, i) => `<div class="sheetcard ${i === A.pv ? 'on' : ''}" data-i="${i}"><label class="chk" title="Dùng bảng này"><input type="checkbox" data-c="${i}" ${A.sheets.includes(s.name) ? 'checked' : ''}><span></span></label><div><b>${esc(s.name)}</b><small>${fmt(s.rowCount)} dòng · ${s.columns.length} cột</small></div></div>`).join('')}</div>`
-      : `<div class="fileinfo"><span class="pill ok">1 bảng</span><span>${fmt(sh.rowCount)} dòng · ${sh.columns.length} cột</span></div>`}
+  const KIND = { csv: 'CSV', sheet: 'Sheet', table: 'Table' };
+  const groups = []; P.sheets.forEach((s, i) => { let g = groups.find((x) => x.file === s.file); if (!g) groups.push((g = { file: s.file, items: [] })); g.items.push({ s, i }); });
+  const showFile = groups.length > 1 || groups.some((g) => g.items.some((x) => x.s.kind === 'table'));
+  const hasTable = P.sheets.some((s) => s.kind === 'table');
+  const card = ({ s, i }) => `<div class="sheetcard ${i === A.pv ? 'on' : ''}" data-i="${i}"><label class="chk" title="Dùng bảng này"><input type="checkbox" data-c="${i}" ${A.sheets.includes(s.name) ? 'checked' : ''}><span></span></label><div><b>${esc(s.name)}</b><small><span class="pill ${s.kind === 'table' ? '' : 'mut'}" style="font-size:10px;padding:1px 7px">${KIND[s.kind] || 'Sheet'}</span> ${fmt(s.rowCount)} dòng · ${s.columns.length} cột</small></div></div>`;
+  host.innerHTML = `${multi ? `<div class="lbl" style="margin:14px 0 8px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">Chọn các bảng sẽ dùng <small style="font-weight:400;color:var(--mut)">(bấm vào thẻ để xem dữ liệu mẫu, tick để chọn dùng)</small>
+        <span style="margin-left:auto;display:flex;gap:8px"><button type="button" class="btn ghost sm" data-all="1">Chọn tất cả</button><button type="button" class="btn ghost sm" data-all="0">Bỏ chọn tất cả</button></span></div>
+      ${groups.map((g) => `${showFile ? `<div class="sub" style="margin:10px 0 6px"><b>${esc(g.file)}</b> · ${g.items.length} bảng</div>` : ''}<div class="sheets">${g.items.map(card).join('')}</div>`).join('')}
+      ${hasTable ? '<p class="sub" style="margin:10px 0 0"><b>Table</b> là bảng đã định dạng “Insert → Table” trong Excel (một sheet có thể chứa nhiều Table). Chọn Sheet <i>hoặc</i> các Table nằm trong nó — đừng chọn cả hai để tránh trùng dữ liệu.</p>' : ''}`
+      : `<div class="fileinfo"><span class="pill ok">1 bảng</span><span>${esc(sh.name)} · ${fmt(sh.rowCount)} dòng · ${sh.columns.length} cột</span></div>`}
     <div class="lbl" style="margin:14px 0 6px">Dữ liệu mẫu — ${esc(sh.name)} <small style="font-weight:400;color:var(--mut)">(${Math.min(10, sh.sample.length)} / ${fmt(sh.rowCount)} dòng)</small></div>
     <div class="preview-tbl tall"><table><tr>${sh.columns.map((c) => `<th>${esc(c.name)}<br><small class="ty ${c.type}">${c.type}</small></th>`).join('')}</tr>${sh.sample.slice(0, 10).map((r) => `<tr>${sh.columns.map((c) => `<td>${esc(r[c.name] ?? '')}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${sh.columns.length || 1}" class="sub">Bảng không có dữ liệu</td></tr>`}</table></div>`;
   host.querySelectorAll('.sheetcard').forEach((c) => (c.onclick = (e) => { if (e.target.closest('.chk')) return; A.pv = +c.dataset.i; drawData(); }));
+  host.querySelectorAll('[data-all]').forEach((b) => (b.onclick = () => { A.sheets = b.dataset.all === '1' ? P.sheets.filter((s) => s.kind !== 'table').map((s) => s.name) : []; drawData(); refresh(); }));
   host.querySelectorAll('[data-c]').forEach((c) => (c.onchange = () => { const n = P.sheets[+c.dataset.c].name; A.sheets = c.checked ? [...new Set([...A.sheets, n])] : A.sheets.filter((x) => x !== n); refresh(); drawMetricCheck(); }));
   drawMetricCheck();
 }
@@ -317,14 +380,10 @@ async function drawMetricCheck() {
 }
 
 function panel2() {
-  $('#panel').innerHTML = `<div class="card wz-card"><div class="wz-title"><span class="fn-badge">3</span><div><h2>Import Data <small style="font-weight:500;color:var(--mut)">· Transformation · Modeling</small></h2><p class="sub" style="margin:0">Kéo thả hoặc chọn file CSV / Excel. Nếu có nhiều bảng, bạn chọn bảng sẽ dùng.</p></div></div>
+  $('#panel').innerHTML = `<div class="card wz-card"><div class="wz-title"><span class="fn-badge">3</span><div><h2>Import Data <small style="font-weight:500;color:var(--mut)">· Transformation · Modeling</small></h2><p class="sub" style="margin:0">Kéo thả hoặc chọn file CSV / Excel. CSV: chọn được nhiều file. Excel: chọn các Sheet / Table sẽ dùng.</p></div></div>
     ${A.versions.length ? `<div class="warn-box">${verWarn()}</div>` : ''}
-    <div class="f"><label>File dữ liệu ${REQ} <small>— CSV hoặc Excel (.csv, .tsv, .xlsx, .xls)</small></label><div id="dz-data"></div></div><div id="data-view"></div><div id="metric-check"></div>${foot()}</div>`;
-  dz($('#dz-data'), {
-    slot: 'data', exts: ['csv', 'tsv', 'xlsx', 'xls', 'xlsm'], title: 'Kéo thả file dữ liệu vào đây hoặc bấm để chọn', hint: '.csv · .tsv · .xlsx · .xls', minBusy: 1100, busyText: 'Đang tải và đọc dữ liệu…',
-    get: () => A.data, set: (v) => { A.data = v; if (v && !v.busy) { A.sheets = v.profile.sheets.map((s) => s.name); A.pv = 0; } if (!v) A.sheets = []; drawData(); },
-    meta: (c) => `${fsize(c.size)} · ${c.profile.sheets.length} bảng/sheet · ${fmt(c.profile.sheets.reduce((n, s) => n + s.rowCount, 0))} dòng`,
-  });
+    <div class="f"><label>File dữ liệu ${REQ} <small>— CSV (nhiều file) hoặc Excel (.csv, .tsv, .xlsx, .xls)</small></label><div id="dz-data"></div></div><div id="data-view"></div><div id="metric-check"></div>${foot()}</div>`;
+  drawDataZone();
   drawData();
 }
 

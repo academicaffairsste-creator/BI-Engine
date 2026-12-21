@@ -300,6 +300,8 @@ const FMT = { int: '#,##0', decimal: '#,##0.00', date: 'yyyy-mm-dd', datetime: '
 const dataFolder = dataDir.replace(/\//g, '\\');
 wtmdl(path.join(smDir, 'definition', 'expressions.tmdl'), `expression DataFolder = "${ml(dataFolder)}" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]\n\tlineageTag: ${guid('param:DataFolder')}\n\n\tannotation PBI_ResultType = Text\n`);
 
+// Thư mục hiển thị (Display folder) chứa toàn bộ measure trong ngăn Data của Power BI. Mặc định "Measure"; có thể đổi bằng run.form.measureFolder.
+const MEASURE_FOLDER = (String((run.form && run.form.measureFolder) || '').replace(/[\r\n\t]+/g, ' ').trim()) || 'Measure';
 const tableTmdl = (t) => {
   const L = [];
   L.push(`table ${tq(t.name)}`, `\tlineageTag: ${guid('table:' + t.name)}`, '');
@@ -307,7 +309,7 @@ const tableTmdl = (t) => {
   for (const m of myMeasures) {
     L.push(`\tmeasure ${tq(m.name)} = ${m.expression}`);
     if (m.format) L.push(`\t\tformatString: ${m.format}`);
-    if (m.folder) L.push(`\t\tdisplayFolder: ${m.folder}`);
+    L.push(`\t\tdisplayFolder: ${MEASURE_FOLDER}`);   // mọi measure nằm chung 1 thư mục hiển thị (mặc định "Measure"); `m.folder` chỉ là nhóm trong tài liệu DAX
     L.push(`\t\tlineageTag: ${guid('measure:' + t.name + ':' + m.name)}`, '');
   }
   for (const c of t.columns) {
@@ -386,7 +388,7 @@ const pageIds = []; let visualCount = 0; const pageSummary = []; let templateInf
 wjson(path.join(repDir, 'definition.pbir'), { $schema: SCHEMA.pbir, version: '4.0', datasetReference: { byPath: { path: '../' + projectName + '.SemanticModel' } } });
 if (templateMode) {
   // --- dựng theo template: giữ nguyên giao diện, gắn lại dữ liệu ---
-  const model = TPL.makeModel([...tables.map((t) => ({ name: t.name, columns: t.columns.map((c) => c.name) })), ...(hasCalendar ? [{ name: 'Calendar', columns: CALENDAR_COLS.map((c) => c.name) }] : [])], measures.map((m) => ({ name: m.name, table: m.table })));
+  const model = TPL.makeModel([...tables.map((t) => ({ name: t.name, columns: t.columns.map((c) => ({ name: c.name, type: c.type })) })), ...(hasCalendar ? [{ name: 'Calendar', columns: CALENDAR_COLS.map((c) => ({ name: c.name, type: c.type })) }] : [])], measures.map((m) => ({ name: m.name, table: m.table })));
   let useSpec = spec;
   if (!spec.bind || typeof spec.bind !== 'object' || !Object.keys(spec.bind).length) { console.log('Model không cung cấp "bind" hợp lệ → tự gắn dữ liệu theo quy tắc mặc định'); useSpec = { ...spec, bind: autoBind(tpl) }; templateInfo = { auto: true }; }
   const res = TPL.applyTemplate({ template: tpl, spec: useSpec, model, outReportDir: repDir, userColors: run.form.colorMode === 'own' && COLORS.length === 5 ? COLORS : null, warn });
