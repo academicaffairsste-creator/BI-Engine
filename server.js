@@ -38,7 +38,7 @@ let LISTEN_PORT = Number(PORT);   // cổng thật sự đang nghe (có thể kh
 const app = express();
 app.use(express.json({ limit: '5mb' }));
 app.use(express.static(path.join(ROOT, 'public')));
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 100 * 1024 * 1024 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 150 * 1024 * 1024 } });
 
 const rd = (p) => (fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '');
 const wr = (p, s) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, s, 'utf8'); };
@@ -244,7 +244,7 @@ const SLOTS = {
   template: { ext: ['png', 'jpg', 'jpeg', 'pdf'], label: 'Template dashboard' },
   audienceDirect: { ext: ['md', 'pdf', 'docx'], text: true, label: 'Hồ sơ người xem trực tiếp (Direct)' },
   audienceIndirect: { ext: ['md', 'pdf', 'docx'], text: true, label: 'Hồ sơ người xem gián tiếp (Indirect)' },
-  pbix: { ext: ['pbix'], label: 'Template Power BI của bạn', maxMB: 100 },
+  pbix: { ext: ['pbix'], label: 'Template Power BI của bạn', maxMB: 150 },
 };
 const SMP = require('./lib/samples.js');
 const MAX_TEXT = 60000;

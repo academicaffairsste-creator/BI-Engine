@@ -20,7 +20,7 @@ function run(id, spec0) {
 }
 
 test('Template HR: textbox tiêu đề của biểu đồ bị dọn, biểu đồ có tiêu đề riêng, tắt được bằng cleanup:false', () => {
-  const a = run('hr'), b = run('hr', { cleanup: false });
+  const a = run('template-3'), b = run('template-3', { cleanup: false });
   assert.ok(a.res.cleaned.length > 0, 'có textbox bị dọn');
   assert.strictEqual(b.res.cleaned.length, 0);
   const tbs = (x) => x.vis.filter((v) => v.visual && v.visual.visualType === 'textbox').length;
@@ -30,9 +30,9 @@ test('Template HR: textbox tiêu đề của biểu đồ bị dọn, biểu đ�
   assert.ok(titled >= a.res.cleaned.filter((c) => /đã có tiêu đề riêng/.test(c.why)).length);
 });
 test('Textbox có chữ do người dùng đặt (texts) hoặc nằm trong keepAll thì được giữ', () => {
-  const a = run('hr'); const key = a.res.cleaned.find((c) => /đã có tiêu đề riêng/.test(c.why)).key;
-  const k = run('hr', { keepAll: [key] });
+  const a = run('template-3'); const key = a.res.cleaned.find((c) => /đã có tiêu đề riêng/.test(c.why)).key;
+  const k = run('template-3', { keepAll: [key] });
   assert.ok(!k.res.cleaned.some((c) => c.key === key));
-  const t = run('hr', { texts: { [key]: 'Tiêu đề của tôi' } });
+  const t = run('template-3', { texts: { [key]: 'Tiêu đề của tôi' } });
   assert.ok(!t.res.cleaned.some((c) => c.key === key));
 });

@@ -56,7 +56,7 @@ function slicers(root) {
 }
 const modeOf = (j) => { const m = j.visual.objects && j.visual.objects.data && j.visual.objects.data[0] && j.visual.objects.data[0].properties.mode; return m ? m.expr.Literal.Value.replace(/'/g, '') : 'Basic'; };
 
-for (const tpl of ['hr', 'sale']) {
+for (const tpl of ['template-1', 'template-3']) {
   test(`Slicer (${tpl}): chế độ hợp kiểu cột (cột chữ → Basic/Dropdown), không còn thuộc tính số của tham số cũ`, () => {
     const { d, root } = build(tpl);
     try {

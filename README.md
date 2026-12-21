@@ -40,7 +40,7 @@ Biến môi trường:
    1. *Business Context* — ngữ cảnh doanh nghiệp và yêu cầu phân tích (gõ hoặc nạp file `.md/.pdf/.docx`). Có nút **tải file mẫu Word** (`.docx`, 2 phần: Ngữ cảnh / Yêu cầu); nạp file mẫu vào ô nào BIE cũng tự tách đúng phần.
    2. *Key Metrics* — khai báo **người xem trực tiếp (Direct, bắt buộc)**: phòng ban, vị trí, level, **giới tính, học vấn**, thâm niên; và **người xem gián tiếp (Indirect, không bắt buộc, có thể nhiều người)**. Mỗi nhóm có **file mẫu `.docx` tải về điền** (Direct: ghi chú về người đọc + các dòng "Nhãn: giá trị"; Indirect: bảng nhiều người) — tải file lên thì form được điền sẵn / tự tạo thẻ cho từng người, phần ghi chú tự do được đưa vào prompt. Sau đó chọn chỉ số / kỳ so sánh (YoY, MoM, QoQ, DoD) / dimension (có nút gợi ý).
    3. *Data (ETL)* — xem tình trạng dữ liệu; làm sạch chạy khi bạn bấm chạy.
-   4. *Dashboard* — chọn **template mẫu** (trong `templates/`) **hoặc tải template `.pbix` của bạn** (PBIR, < 100MB); ngôn ngữ dashboard; **xem trước & duyệt bố cục** (xem bên dưới); giữ màu template hoặc dùng 5 màu của bạn.
+   4. *Dashboard* — chọn **template mẫu** (trong `templates/`) **hoặc tải template `.pbix` của bạn** (PBIR, < 150MB); ngôn ngữ dashboard; **xem trước & duyệt bố cục** (xem bên dưới); giữ màu template hoặc dùng 5 màu của bạn.
 2. Chọn model cho từng chặng, rồi **Chạy chặng này** hoặc **Chạy tất cả 4 chặng**. Nếu thiếu thông tin cho chặng đang chạy, một bảng cảnh báo cho phép *Vẫn chạy* hoặc *Quay lại bổ sung*.
 3. Xem kết quả ở trang **Results** (mỗi chặng có `result.md`, file phụ, nút tải `.zip`). Trang **Home** hiển thị luồng 4 chặng: đang chạy, xong, lỗi (bấm vào để xem chi tiết lỗi).
 4. Giải nén project PBIP, mở file `.pbip`.

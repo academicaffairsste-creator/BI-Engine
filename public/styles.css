@@ -458,3 +458,13 @@ ul.miss{margin:6px 0 0;padding-left:20px}ul.miss li{margin:3px 0;font-size:13px}
 .dd-o b{display:block;font-size:13px}.dd-o small{color:var(--mut);font-size:11.5px}
 .warn-box{margin:12px 0 4px;padding:10px 14px;border-radius:14px;background:var(--accsoft);color:var(--acct);font-size:13px;border:1px solid var(--acc)}
 .cmp-grid>.f{align-self:start;height:auto}.cmp-grid .dd{flex:none;height:auto}.cmp-grid .dd summary{height:46px;box-sizing:border-box}
+
+/* Chọn template: 3 nút + nút tải lên; màn hình demo chỉ hiện sau khi chọn */
+.tplpick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+@media(max-width:900px){.tplpick{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tplbtn{display:flex;flex-direction:column;gap:2px;text-align:left;border:2px solid var(--line);background:var(--card);border-radius:16px;padding:14px 16px;cursor:pointer;color:inherit;font:inherit;transition:.15s}
+.tplbtn:hover{border-color:var(--acc)}.tplbtn small{color:var(--mut);font-size:12px}.tplbtn.on{border-color:var(--acc);background:var(--accsoft)}
+.tplbtn.skel{padding:0;border:0;background:none}
+.tpldemo{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;align-items:start;border:1px solid var(--line);background:var(--card2);border-radius:20px;padding:14px}
+@media(max-width:900px){.tpldemo{grid-template-columns:1fr}}
+.tpldemo .tpl-body{display:flex;flex-direction:column;gap:6px}

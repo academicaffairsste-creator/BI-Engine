@@ -12,10 +12,10 @@ const tyName = (t) => TYPE_VN[t] || t || '—';
 function drawPbix() {
   const host = $('#dz-pbix'); if (!host) return;
   dz(host, {
-    slot: 'pbix', exts: ['pbix'], maxMB: 100, title: 'Kéo thả file template .pbix vào đây hoặc bấm để chọn', hint: 'Định dạng PBIR · nhỏ hơn 100MB', minBusy: 900, busyText: 'Đang tải và đọc template…',
+    slot: 'pbix', exts: ['pbix'], maxMB: 150, title: 'Kéo thả file template .pbix vào đây hoặc bấm để chọn', hint: 'Định dạng PBIR · nhỏ hơn 150MB', minBusy: 900, busyText: 'Đang tải và đọc template…',
     get: () => A.pbix, set: (v) => { A.pbix = v; drawPbixView(); },
     meta: (c) => (c.template ? `${fsize(c.size)} · ${c.template.pages.length} trang · ${c.template.dataVisuals} biểu đồ dữ liệu` : fsize(c.size)),
-    onChange: () => { A.plan = null; A.planApproved = false; drawPlanBox(); refresh(); },
+    onChange: (res) => { const cv = res && res.template && res.template.compat && res.template.compat.customVisuals; if (cv && cv.length) toast(`Template có ${cv.length} loại custom visual — sẽ không được mang theo`); A.plan = null; A.planApproved = false; drawPlanBox(); refresh(); },
   });
   drawPbixView();
 }
@@ -25,7 +25,8 @@ function drawPbixView() {
   host.innerHTML = `<div class="pbix-info"><div class="tpl-prev"><img src="/api/runs/${A.runId}/pbix/wireframe.svg?v=${encodeURIComponent(A.pbix.name + A.pbix.size)}" alt="Sơ đồ bố cục ${esc(t.name)}"></div>
     <div class="pbix-pages"><b>${esc(t.name)}</b><span class="sub" style="margin:2px 0 8px">${t.pages.length} trang · ${t.dataVisuals} biểu đồ dữ liệu · ${t.sizeMB} MB</span>
     ${t.pages.map((p) => `<div class="pbix-pg"><span>Trang ${p.no} · ${esc(p.name)}</span><b>${p.dataVisuals} biểu đồ</b></div>`).join('')}
-    ${t.pages.every((p) => !p.dataVisuals) ? '<div class="err-box" style="margin-top:8px">Template không có biểu đồ dữ liệu nào để gắn dữ liệu.</div>' : ''}</div></div>`;
+    ${t.pages.every((p) => !p.dataVisuals) ? '<div class="err-box" style="margin-top:8px">Template không có biểu đồ dữ liệu nào để gắn dữ liệu.</div>' : ''}</div></div>
+    ${t.compat && t.compat.warnings.length ? `<div class="warn-box" style="margin-top:10px"><b>Template này có phần sẽ không được mang theo:</b><ul style="margin:6px 0 0 18px">${t.compat.warnings.map((w) => `<li>${esc(w.text)}</li>`).join('')}</ul></div>` : ''}`;
 }
 
 // ---------- 4.3: ô trạng thái bố cục ----------

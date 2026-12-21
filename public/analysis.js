@@ -54,7 +54,7 @@ const miss = [
   () => { const m = []; if (!A.data) m.push('Tải file CSV / Excel'); else if (!A.sheets.length) m.push('Chọn ít nhất 1 bảng'); return m; },
   () => {
     const m = [];
-    if (A.tplMode === 'upload') { if (!A.pbix) m.push('Tải file template .pbix của bạn (hoặc chuyển sang "Template mẫu")'); } else if (!A.tpl) m.push('Chọn 1 template Power BI');
+    if (A.tplMode === 'upload') { if (!A.pbix) m.push('Chọn 1 trong các template có sẵn hoặc tải file template .pbix của bạn'); } else if (!A.tpl) m.push('Chọn 1 template Power BI');
     if (A.colorMode === 'own' && A.colors.length < 5) m.push(`Cần đủ 5 mã màu (đang có ${A.colors.length}/5) hoặc chọn "Giữ màu của template"`);
     if (tplId()) { if (!A.plan) m.push('Chưa xem và duyệt bố cục dashboard (bấm "Đề xuất bố cục" ở mục 4.3) — nếu bỏ qua, chặng 4 sẽ tự thiết kế'); else if (planStale()) m.push('Bố cục đã duyệt không còn khớp (bạn đã đổi chỉ số/chiều/template/ngôn ngữ) — đề xuất lại ở mục 4.3'); else if (!A.planApproved) m.push('Bố cục mới ở dạng nháp — bấm "Xem & chỉnh bố cục" rồi "Duyệt"'); }
     return m;
@@ -413,32 +413,36 @@ function drawSummary() {
     row('Dữ liệu', esc(A.data?.name || '—') + (A.data ? ` (${A.sheets.length}/${A.data.profile.sheets.length} bảng)` : '')) + row('Template', esc(A.tplMode === 'upload' ? (A.pbix?.template ? A.pbix.template.name + ' (của bạn)' : '—') : ((A.tplList && (A.tplList.find((t) => t.id === A.tpl) || {}).name) || '—'))) + row('Bố cục dashboard', !A.plan ? 'chưa đề xuất' : planStale() ? 'không còn khớp' : (A.planApproved ? '✓ đã duyệt · ' : 'nháp · ') + planCounts(A.plan).pages + ' trang · ' + planCounts(A.plan).visuals + ' biểu đồ') + row('Ngôn ngữ dashboard', A.lang === 'vi' ? 'Tiếng Việt' : 'English') + row('Màu theme', A.colorMode === 'own' ? A.colors.map((c) => `<i class="sw" style="background:${c}"></i>`).join('') : 'Giữ màu của template');
 }
 async function drawTemplates() {
-  const host = $('#tpl-list'); if (!host) return;
+  const pick = $('#tpl-pick'), host = $('#tpl-list'); if (!pick || !host) return;
   if (!A.tplList) {
-    host.innerHTML = '<div class="tplgrid">' + '<div class="tplcard skel"><i class="shim" style="width:100%;height:170px;border-radius:14px"></i></div>'.repeat(2) + '</div>';
-    try { A.tplList = await jget('/api/templates'); } catch (e) { host.innerHTML = `<div class="err-box">Không đọc được danh sách template: ${esc(e.message)}</div>`; return; }
-    if (!$('#tpl-list')) return;
+    pick.innerHTML = '<div class="tplpick">' + '<div class="tplbtn skel"><i class="shim" style="width:100%;height:64px;border-radius:14px"></i></div>'.repeat(4) + '</div>';
+    try { A.tplList = await jget('/api/templates'); } catch (e) { pick.innerHTML = `<div class="err-box">Không đọc được danh sách template: ${esc(e.message)}</div>`; return; }
+    if (!$('#tpl-pick')) return;
   }
-  if (!A.tplList.length) { host.innerHTML = '<div class="err-box">Chưa có template nào. Hãy đặt file .pbix vào thư mục <code>templates/</code> rồi tải lại trang.</div>'; return; }
-  const sel = A.tplList.find((t) => t.id === A.tpl);
-  host.innerHTML = `<div class="tplgrid" role="radiogroup" aria-label="Template Power BI">${A.tplList.map((t) => `
-    <button type="button" role="radio" aria-checked="${t.id === A.tpl}" class="tplcard ${t.id === A.tpl ? 'on' : ''}" data-t="${esc(t.id)}">
-      <span class="tpl-prev" ${t.hasPreview ? `style="background-image:url('/api/templates/${encodeURIComponent(t.id)}/preview')"` : ''}><img src="/api/templates/${encodeURIComponent(t.id)}/wireframe.svg" alt="Sơ đồ bố cục ${esc(t.name)}" loading="lazy"><span class="tpl-chk">✓</span></span>
-      <span class="tpl-body"><b>${esc(t.name)}</b>
-        <span class="tpl-meta">${t.pages.length} trang · ${t.dataVisuals} biểu đồ dữ liệu · ${t.sizeMB} MB</span>
-        <span class="tpl-pages">${t.pages.map((p) => `<i>${esc(p.name)}</i>`).join('')}</span>
-        <span class="tpl-sw">${(t.themeColors || []).map((c) => `<i style="background:${c}" title="${c}"></i>`).join('')}</span></span>
-    </button>`).join('')}</div>`;
-  host.querySelectorAll('.tplcard').forEach((b) => (b.onclick = () => { A.tpl = b.dataset.t; drawTemplates(); drawPlanBox(); refresh(); }));
-  if (sel) { const s = $('#tpl-sel'); if (s) s.textContent = sel.name; }
+  const up = A.tplMode === 'upload', cur = up ? null : A.tplList.find((t) => t.id === A.tpl);
+  pick.innerHTML = `<div class="tplpick" role="radiogroup" aria-label="Chọn template Power BI">${A.tplList.map((t) => `
+    <button type="button" role="radio" aria-checked="${!up && t.id === A.tpl}" class="tplbtn ${!up && t.id === A.tpl ? 'on' : ''}" data-t="${esc(t.id)}">
+      <b>${esc(t.name)}</b><small>${t.pages.length} trang · ${t.dataVisuals} biểu đồ</small></button>`).join('')}
+    <button type="button" role="radio" aria-checked="${up}" class="tplbtn ${up ? 'on' : ''}" data-tm="upload"><b>⬆ Tải template của bạn</b><small>File .pbix (PBIR), nhỏ hơn 150MB</small></button></div>
+    ${!A.tplList.length ? '<div class="err-box" style="margin-top:10px">Chưa có template mẫu nào trong thư mục <code>templates/</code> — bạn vẫn có thể tải template của mình lên.</div>' : ''}`;
+  // màn hình demo chỉ hiện SAU khi chọn 1 template có sẵn
+  $('#tpl-sample').hidden = !cur; $('#tpl-upload').hidden = !up;
+  host.innerHTML = cur ? `<div class="tpldemo">
+      <span class="tpl-prev" ${cur.hasPreview ? `style="background-image:url('/api/templates/${encodeURIComponent(cur.id)}/preview')"` : ''}><img src="/api/templates/${encodeURIComponent(cur.id)}/wireframe.svg?v=${cur.sizeMB}" alt="Màn hình demo ${esc(cur.name)}"></span>
+      <span class="tpl-body"><b>${esc(cur.name)}</b>
+        <span class="tpl-meta">${cur.pages.length} trang · ${cur.dataVisuals} biểu đồ dữ liệu · ${cur.sizeMB} MB</span>
+        <span class="tpl-pages">${cur.pages.map((p) => `<i>${esc(p.name)}</i>`).join('')}</span>
+        <span class="tpl-sw">${(cur.themeColors || []).map((c) => `<i style="background:${c}" title="${c}"></i>`).join('')}</span>
+        ${cur.compat && cur.compat.warnings.length ? `<span class="sub" style="margin-top:8px">${cur.compat.warnings.map((w) => esc(w.text)).join(' ')}</span>` : ''}</span></div>` : '';
+  pick.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { A.tplMode = 'sample'; A.tpl = b.dataset.t; drawTemplates(); drawPlanBox(); refresh(); }));
+  pick.querySelectorAll('[data-tm]').forEach((b) => (b.onclick = () => { A.tplMode = 'upload'; drawTemplates(); drawPlanBox(); refresh(); }));
+  if (cur) { const sp = $('#tpl-sel'); if (sp) sp.textContent = cur.name; }
 }
 function panel3() {
   $('#panel').innerHTML = `<div class="card wz-card"><div class="wz-title"><span class="fn-badge">4</span><div><h2>Dashboard (PBIP)</h2><p class="sub" style="margin:0">Chọn 1 template Power BI — file đầu ra sẽ có giao diện giống template, dữ liệu là của bạn.</p></div></div>
     <div class="sec"><div class="sec-h"><span class="sec-n">4.1</span><b>Template Power BI</b>${REQ}</div>
-      <div class="seg" role="radiogroup" aria-label="Nguồn template">
-        <button type="button" role="radio" data-tm="sample" class="${A.tplMode === 'sample' ? 'on' : ''}" aria-checked="${A.tplMode === 'sample'}"><b>Dùng template mẫu</b><small>Chọn 1 trong các template có sẵn của BIE</small></button>
-        <button type="button" role="radio" data-tm="upload" class="${A.tplMode === 'upload' ? 'on' : ''}" aria-checked="${A.tplMode === 'upload'}"><b>Tải template của bạn</b><small>File .pbix (định dạng PBIR), nhỏ hơn 100MB</small></button></div>
-      <div id="tpl-sample" ${A.tplMode === 'sample' ? '' : 'hidden'} style="margin-top:14px"><div id="tpl-list"></div></div>
+      <div id="tpl-pick"></div>
+      <div id="tpl-sample" ${A.tplMode === 'sample' && A.tpl ? '' : 'hidden'} style="margin-top:14px"><div id="tpl-list"></div></div>
       <div id="tpl-upload" ${A.tplMode === 'upload' ? '' : 'hidden'} style="margin-top:14px"><div id="dz-pbix"></div><div id="pbix-view"></div>
         <p class="sub" style="margin:10px 0 0">Template có thể chỉ 1 trang — BIE sẽ nhân bản trang để đủ phân tích mọi chỉ số, mỗi trang giữ đúng số biểu đồ của trang template. Bookmark, drillthrough và custom visual không được mang theo.</p></div></div>
     <div class="sec"><div class="sec-h"><span class="sec-n">4.2</span><b>Ngôn ngữ dashboard</b><small style="color:var(--mut)">tên measure, tiêu đề trang/biểu đồ, nhãn hiển thị trong file Power BI</small></div>
@@ -462,10 +466,6 @@ function panel3() {
     onChange: (r) => { if (r?.colors) { A.colors = [...r.colors]; drawColors(); } } });
   drawTemplates();
   drawPbix(); drawPlanBox();
-  $('#panel').querySelectorAll('[data-tm]').forEach((b) => (b.onclick = () => {
-    A.tplMode = b.dataset.tm; $('#panel').querySelectorAll('[data-tm]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', String(x === b)); });
-    $('#tpl-sample').hidden = A.tplMode !== 'sample'; $('#tpl-upload').hidden = A.tplMode !== 'upload'; drawPlanBox(); refresh();
-  }));
   $('#panel').querySelectorAll('[data-lang]').forEach((b) => (b.onclick = () => { A.lang = b.dataset.lang; try { localStorage.setItem('bie-lang', A.lang); } catch {} drawPlanBox(); $('#panel').querySelectorAll('[data-lang]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', String(x === b)); }); }));
   $('#panel').querySelectorAll('[data-cm]').forEach((b) => (b.onclick = () => { A.colorMode = b.dataset.cm; $('#panel').querySelectorAll('[data-cm]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', String(x === b)); }); $('#own-colors').hidden = A.colorMode !== 'own'; refresh(); }));
 }

@@ -31,7 +31,7 @@ test('Đọc hồ sơ Direct (Nhãn: giá trị) và Indirect (bảng Markdown, 
 });
 
 // ---------------- plan ----------------
-for (const id of ['sale', 'hr']) {
+for (const id of ['template-1', 'template-2']) {
   test(`Plan (${id}): ô thuộc đúng trang template, ≤ 6 thẻ KPI/trang, trang trùng nguồn là bản nhân bản`, () => {
     const ctx = ctxOf(id); const plan = P.normalize(P.heuristic(ctx), ctx);
     const pages = new Map(P.pagesOf(ctx.tpl).map((p) => [p.no, new Set(p.slots.map((s) => s.key))]));
@@ -46,28 +46,24 @@ for (const id of ['sale', 'hr']) {
   });
 }
 test('Plan: chiều nhiều giá trị → Top N; donut/pie không dùng với chiều nhiều giá trị; time axis không bị giới hạn', () => {
-  const ctx = ctxOf('sale');
+  const ctx = ctxOf('template-1');
   const raw = { pages: [{ title: 'A', from: 2, visuals: [
     { slot: '2.78243b', type: 'donutChart', measure: 'Sales', dimension: 'Product Name' },
     { slot: '2.e9ae97', type: 'lineClusteredColumnComboChart', measure: 'Sales', dimension: 'Order Date' }] }] };
   const plan = P.normalize(raw, ctx); const [donut, trend] = plan.pages[0].visuals;
   assert.notStrictEqual(donut.dimension, 'Product Name', 'donut không dùng chiều 42 giá trị'); assert.ok(donut.distinct <= 5, 'chuyển sang chiều ít giá trị: ' + donut.dimension);
   assert.strictEqual(trend.topN, null);
-  // bar với 42 giá trị → Top N
-  const ctxHr = ctxOf('hr'); const hr = P.pagesOf(ctxHr.tpl).find((p) => p.slots.some((s) => s.type === 'clusteredBarChart'));
-  const bar = hr.slots.find((s) => s.type === 'clusteredBarChart');
-  const p2 = P.normalize({ pages: [{ title: 'B', from: hr.no, visuals: [{ slot: bar.key, type: 'clusteredBarChart', measure: 'Sales', dimension: 'Product Name' }] }] }, ctxHr);
-  assert.strictEqual(p2.pages[0].visuals[0].topN, 10); assert.match(p2.pages[0].visuals[0].guard.text, /Top 10/);
+  // (Top N cho bar: các template hiện có không có ô bar/column nên không kiểm ở đây; đã kiểm ở test "Chặng 4" bên dưới)
 });
 test('Plan: đổi loại chỉ trong cùng họ; chỉ số/chiều thiếu → cảnh báo', () => {
-  const ctx = ctxOf('sale', { form: { ...FORM, metrics: ['Sales', 'Lợi nhuận ròng'] } });
+  const ctx = ctxOf('template-1', { form: { ...FORM, metrics: ['Sales', 'Lợi nhuận ròng'] } });
   const plan = P.normalize({ pages: [{ title: 'A', from: 2, visuals: [{ slot: '2.78243b', type: 'clusteredBarChart', measure: 'Sales', dimension: 'Region' }, { slot: '2.e9ae97', type: 'donutChart', measure: 'Sales', dimension: 'Order Date' }] }] }, ctx);
   const [a, b] = plan.pages[0].visuals;
   assert.strictEqual(a.type, 'donutChart', 'donut chỉ đổi được sang pie/donut'); assert.strictEqual(b.type, b.slotType);
   assert.ok(plan.warnings.some((w) => /Lợi nhuận ròng/.test(w)), 'thiếu chỉ số');
 });
 test('Plan → khung spec: keep/clones/order + khóa clone "<cloneId>:<key>"', () => {
-  const ctx = ctxOf('sale'); const plan = P.normalize(P.heuristic(ctx), ctx); const sk = P.toSpecSkeleton(plan, ctx.tpl);
+  const ctx = ctxOf('template-1'); const plan = P.normalize(P.heuristic(ctx), ctx); const sk = P.toSpecSkeleton(plan, ctx.tpl);
   const clones = plan.pages.filter((p) => p.clone);
   assert.strictEqual(sk.pages.clones.length, clones.length);
   assert.ok(clones.every((c) => Object.keys(sk.bind).some((k) => k.startsWith(c.cid + ':'))));
@@ -85,7 +81,7 @@ const SPEC2 = {
 };
 let run;
 before(() => {
-  run = h.makeRun({ name: 'plan', sheets: SHEETS, form: { template: 'sale', colorMode: 'template', dashboardLanguage: 'en', metrics: ['Doanh thu'], dimensions: ['Khu vực'] } });
+  run = h.makeRun({ name: 'plan', sheets: SHEETS, form: { template: 'template-1', colorMode: 'template', dashboardLanguage: 'en', metrics: ['Doanh thu'], dimensions: ['Khu vực'] } });
   const r = h.etl(run); assert.strictEqual(r.post.status, 0, r.pre.out + r.post.out);
   h.fs.writeFileSync(h.path.join(run, '02-key-metrics', 'metrics-spec.json'), JSON.stringify(SPEC2));
   assert.strictEqual(h.script('02-key-metrics', 'post', run).status, 0);
@@ -96,7 +92,7 @@ test('Chặng 4: nhân bản trang template, đổi pie↔donut, Top N sinh meas
   const ms = h.readJson(h.path.join(run, '02-key-metrics', 'measures.json')); const rev = (ms.measures || ms).find((m) => /Doanh thu/.test(m.name) && m.kind === 'base').name;
   const dim = { table: 'Don hang', column: 'Khu vực' };
   const spec = {
-    template: 'sale', projectName: 'Plan_Test',
+    template: 'template-1', projectName: 'Plan_Test',
     pages: { keep: ['1', '2'], clones: [{ id: 'p3', from: '2', name: 'Region deep-dive' }], rename: { 2: 'Sales overview' }, order: ['1', '2', 'p3'] },
     bind: {
       '2.56ba69': { title: 'Revenue', roles: { Data: [rev] } },

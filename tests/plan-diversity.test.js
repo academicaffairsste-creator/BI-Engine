@@ -9,7 +9,7 @@ const PROFILE = { sheets: [{ name: 'Orders', rowCount: 5000, columns: [
   { name: 'Channel', type: 'text', distinct: 5 }, { name: 'Segment', type: 'text', distinct: 3 }, { name: 'Sales', type: 'number', distinct: 100 }, { name: 'Margin %', type: 'number', distinct: 100 }] }] };
 const FORM = { metrics: ['Sales', 'Margin %', 'Orders', 'Units'], dimensions: ['Product Name', 'Region', 'Channel', 'Segment', 'Order Date'], sheets: ['Orders'] };
 
-for (const id of ['sale', 'hr']) {
+for (const id of ['template-1', 'template-2']) {
   test(`Đa dạng (${id}): trang cùng khung template khác nhau về loại biểu đồ; trang nhân bản không lặp chữ ký`, () => {
     const ctx = { tpl: T.loadTemplate(id), form: FORM, profile: PROFILE, lang: 'en', aud: { pages: [5, 6] } };
     const plan = P.normalize(P.heuristic(ctx), ctx);

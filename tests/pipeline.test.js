@@ -51,7 +51,7 @@ function stage4(mode) {
   return { d, r, root: h.path.join(d, '04-dashboard-pbip', 'pbip', proj || '') };
 }
 
-for (const mode of ['none', 'sale', 'hr']) {
+for (const mode of ['none', 'template-1', 'template-2']) {
   test(`Chặng 4 — template="${mode}": dựng PBIP, validate_build 0 lỗi cứng, KPI ≤ 6/trang`, () => {
     const { d, r, root } = stage4(mode);
     try {
@@ -83,7 +83,7 @@ test('validate_build bắt được lỗi: thiếu file CSV, JSON hỏng', () =>
 });
 
 test('validate_build CLI: exit 1 khi có lỗi cứng, exit 0 khi sạch', () => {
-  const { d, root } = stage4('sale');
+  const { d, root } = stage4('template-1');
   try {
     const cli = h.path.join(h.ROOT, 'skills', '04-dashboard-pbip', 'scripts', 'validate_build.js');
     assert.strictEqual(cp.spawnSync(process.execPath, [cli, root]).status, 0);
@@ -93,7 +93,7 @@ test('validate_build CLI: exit 1 khi có lỗi cứng, exit 0 khi sạch', () =>
 });
 
 test('Template HR (nhiều KPI gốc): mỗi trang không quá 6 thẻ KPI', () => {
-  const { d, root } = stage4('hr');
+  const { d, root } = stage4('template-2');
   try {
     const v = validateBuild(root);
     assert.ok(!v.hard.some((x) => /KPI/i.test(x)), v.hard.join(' | '));
