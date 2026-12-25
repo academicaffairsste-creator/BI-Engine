@@ -60,23 +60,6 @@ function md(src) {
   return out.replace(/\u0000(\d+)\u0000/g, (_, i) => blocks[i]);
 }
 
-// ---- Tag input (multi-select + free text) ----
-function tagInput(host, key, suggestions) {
-  const list = S.form[key];
-  const draw = () => {
-    host.innerHTML = `<div class="tags">${list.map((t, i) => `<span class="t">${esc(t)}<button data-i="${i}" title="Xóa">×</button></span>`).join('')}<input type="text" placeholder="${list.length ? '' : 'Chọn gợi ý bên dưới hoặc gõ rồi Enter'}"></div>
-      <div class="sug">${suggestions.filter((s) => !list.includes(s)).map((s) => `<button type="button" data-s="${esc(s)}">+ ${esc(s)}</button>`).join('')}</div>`;
-    const inp = $('input', host);
-    host.onclick = (e) => { if (e.target.closest('.tags') && e.target.tagName !== 'BUTTON') inp.focus(); };
-    const add = (v) => { v = v.trim(); if (v && !list.includes(v)) { list.push(v); draw(); $('input', host).focus(); } };
-    inp.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(inp.value); } else if (e.key === 'Backspace' && !inp.value && list.length) { list.pop(); draw(); $('input', host).focus(); } };
-    inp.onblur = () => { if (inp.value.trim()) add(inp.value); };
-    host.querySelectorAll('.t button').forEach((b) => (b.onclick = () => { list.splice(+b.dataset.i, 1); draw(); }));
-    host.querySelectorAll('.sug button').forEach((b) => (b.onclick = () => add(b.dataset.s)));
-  };
-  draw();
-}
-
 const modelOptions = (sel) => META.models.map((m) => `<option value="${m.id}" ${m.id === sel ? 'selected' : ''}>${esc(m.label)}</option>`).join('');
 const statusPill = (s) => ({ done: '<span class="pill ok">Hoàn thành</span>', running: '<span class="pill run"><span class="spin"></span> Đang chạy</span>', error: '<span class="pill err">Lỗi</span>', pending: '<span class="pill mut">Chờ</span>', partial: '<span class="pill mut">Dừng giữa chừng</span>', waiting: '<span class="pill warn">⚠ Chờ dữ liệu Version</span>', draft: '<span class="pill mut">Nháp</span>' }[s] || '');
 

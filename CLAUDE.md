@@ -41,6 +41,7 @@ skills/<NN-chặng>/
 - `templates/` — template Power BI (`.pbix`, định dạng PBIR); người dùng chọn 1 ở bước Dashboard, đầu ra giữ giao diện của template và gắn lại dữ liệu của người dùng
 - `lib/pbix-template.js` — đọc template, sinh manifest cho prompt, áp template khi dựng PBIP
 - `lib/eda.js` — EDA tất định → "PHÁT HIỆN TỪ DỮ LIỆU" (mã F#) chèn vào prompt; chặng 1/2 phải trích F# làm bằng chứng, không nêu số liệu ngoài F# và dữ liệu
+- `lib/datasrc.js` + `lib/profile.js` — liệt kê bảng từ nhiều file CSV/Excel và profile dữ liệu gốc khi tải lên; thống kê phải tính bằng vòng lặp (không `Math.min(...mảng)`) để chạy được với bảng lớn
 - `lib/plan.js` — đề xuất/kiểm tra **bố cục dashboard** (trang, ô biểu đồ, Top N, nhân bản trang template) để người dùng duyệt trước chặng 4; bản duyệt ở `00-input/dashboard-plan.json` là hợp đồng của chặng 4
 - `lib/samples.js` — file mẫu `.docx` (Business Context, người xem Direct/Indirect) + đọc lại file người dùng điền
 - `lib/updater.js` + `update.ps1` + `install.ps1` — cài một dòng lệnh, phát hiện phiên bản mới trên GitHub (`origin/main`) và tự cập nhật bằng terminal mở từ giao diện (token nếu repo riêng tư chỉ nằm trong `.bie-token`, đã gitignore)

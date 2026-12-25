@@ -1,11 +1,10 @@
 // BIE - Business Intelligence Engine (Node.js)
 const express = require('express');
 const multer = require('multer');
-const XLSX = require('xlsx');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { spawn, spawnSync } = require('child_process');
+const { spawn } = require('child_process');
 
 const PORT = process.env.PORT || 6688;
 const ROOT = __dirname;
@@ -45,75 +44,14 @@ const wr = (p, s) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.wr
 const estTokens = (s) => Math.ceil((s || '').length / 3.6); // ước lượng thô trước khi gọi
 const runDir = (id) => path.join(OUTPUT, id);
 const loadRun = (id) => { try { return JSON.parse(rd(path.join(runDir(id), 'run.json'))); } catch { return null; } };
+const runIds = () => fs.readdirSync(OUTPUT).filter((d) => fs.existsSync(path.join(OUTPUT, d, 'run.json'))).sort().reverse();   // mới nhất trước
 const saveRun = (run) => wr(path.join(runDir(run.id), 'run.json'), JSON.stringify(run, null, 2));
 const safeId = (s) => /^[\w\-]+$/.test(s);
+// Mọi route /api/runs/:id… đều qua đây: chặn id lạ (vd. ..%2F..) trước khi ghép vào đường dẫn
+app.param('id', (req, res, next, id) => (safeId(id) ? next() : res.sendStatus(400)));
 
-// ---------- Data profiling ----------
-// Không dùng cellDates của SheetJS: nó đổi ngày theo múi giờ máy (00:00:00 → 23:59:56 của ngày trước).
-// Excel: đổi serial → UTC bằng số học; CSV: đọc chuỗi thô rồi tự nhận số / ngày.
-const serialToDate = (n) => new Date(Math.round((n - 25569) * 86400) * 1000);
-const DATE_ISO = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/;
-const DATE_DMY = /^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/;
-function strToDate(s) {
-  let m = s.match(DATE_ISO); if (m) return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)));
-  m = s.match(DATE_DMY); if (!m) return null;
-  let d = +m[1], mo = +m[2]; if (mo > 12 && d <= 12) [d, mo] = [mo, d]; if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
-  return new Date(Date.UTC(+m[3], mo - 1, d, +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)));
-}
-function readForProfile(buf, filename) {
-  if (/\.(csv|tsv)$/i.test(filename || '')) {
-    const txt = Buffer.from(buf).toString('utf8').replace(/^﻿/, ''); const first = txt.split(/\r?\n/, 1)[0] || '';
-    const cnt = (ch) => first.split(ch).length - 1; const sc = cnt(';'), cc = cnt(','), tc = cnt('\t');
-    const FS = tc > cc && tc > sc ? '\t' : sc > cc ? ';' : ',';
-    const wb = XLSX.read(txt, { type: 'string', raw: true, FS });
-    for (const ws of Object.values(wb.Sheets)) for (const [a, cell] of Object.entries(ws)) {
-      if (a[0] === '!' || !cell || typeof cell.v !== 'string') continue;
-      const s = cell.v.trim(); const d = strToDate(s);
-      if (d) { cell.v = d; cell.t = 'd'; } else if (/^[-+]?\d+(\.\d+)?$/.test(s) && !/^0\d+$/.test(s)) { cell.v = Number(s); cell.t = 'n'; }
-    }
-    return wb;
-  }
-  const wb = XLSX.read(buf, { type: 'buffer', cellNF: true });
-  for (const ws of Object.values(wb.Sheets)) for (const [a, cell] of Object.entries(ws)) {
-    if (a[0] === '!' || !cell) continue;
-    if (cell.t === 'n' && typeof cell.v === 'number' && cell.v >= 1 && cell.z && XLSX.SSF.is_date(cell.z)) { cell.v = serialToDate(cell.v); cell.t = 'd'; }
-  }
-  return wb;
-}
 const DS = require('./lib/datasrc.js');
-// files: [{ name, buf }] — mọi file dữ liệu của run; mỗi file CSV là 1 bảng, mỗi sheet / Excel Table của file Excel là 1 bảng
-function profileData(files) {
-  if (!Array.isArray(files)) files = [{ name: arguments[1], buf: arguments[0] }];   // tương thích cách gọi cũ: profileData(buf, filename)
-  const srcs = DS.enumerate(files, (f) => readForProfile(f.buf, f.name));
-  const sheets = srcs.map((src) => {
-    const name = src.name;
-    const rows = XLSX.utils.sheet_to_json(src.ws, { defval: null, raw: true });
-    const cols = rows.length ? Object.keys(rows[0]) : [];
-    const columns = cols.map((c) => {
-      const vals = rows.map((r) => r[c]);
-      const nn = vals.filter((v) => v !== null && v !== '');
-      const uniq = new Set(nn.map((v) => (v instanceof Date ? v.toISOString() : String(v))));
-      const num = nn.filter((v) => typeof v === 'number').length;
-      const dt = nn.filter((v) => v instanceof Date).length;
-      let type = 'text';
-      if (nn.length && num / nn.length > 0.9) type = 'number';
-      else if (nn.length && dt / nn.length > 0.9) type = 'date';
-      const info = { name: String(c).replace(/\s+/g, ' ').trim(), type, nulls: rows.length - nn.length, distinct: uniq.size };   // cùng cách chuẩn hóa tên cột với chặng ETL
-      if (type === 'number') {
-        const ns = nn.filter((v) => typeof v === 'number');
-        info.min = Math.min(...ns); info.max = Math.max(...ns);
-        info.sum = Math.round(ns.reduce((a, b) => a + b, 0) * 100) / 100;
-      } else if (type === 'date') {
-        const ds = nn.filter((v) => v instanceof Date).map((v) => v.toISOString().slice(0, 10)).sort();
-        if (ds.length) { info.min = ds[0]; info.max = ds[ds.length - 1]; }
-      } else info.examples = [...uniq].slice(0, 5);
-      return info;
-    });
-    const sample = rows.slice(0, 20).map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [String(k).replace(/\s+/g, ' ').trim(), v instanceof Date ? v.toISOString().slice(0, 10) : v])));
-    return { name, kind: src.kind, file: src.file, sheet: src.sheet, ...(src.ref ? { ref: src.ref } : {}), rowCount: rows.length, columns, sample };
-  });
-  return { filename: files.map((f) => f.name).join(', '), files: files.map((f) => f.name), sheets };
-}
+const { profileData, readForProfile } = require('./lib/profile.js');
 
 // ---------- API: meta / docs / skills ----------
 // Template Power BI (.pbix) trong thư mục templates/ — người dùng chọn 1 ở bước Dashboard
@@ -248,7 +186,6 @@ const SLOTS = {
 };
 const SMP = require('./lib/samples.js');
 const MAX_TEXT = 60000;
-const decodeXml = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 // Đọc file văn bản: { text, tables } — bảng .docx / Markdown được giữ cấu trúc (hàng "a | b | c")
 async function extractDoc(ext, buf) {
   if (ext === 'md' || ext === 'txt') { const text = buf.toString('utf8'); return { text, tables: SMP.mdTables(text) }; }
@@ -256,7 +193,6 @@ async function extractDoc(ext, buf) {
   if (ext === 'pdf') { const pdf = require('pdf-parse/lib/pdf-parse.js'); const text = (await pdf(buf)).text; return { text, tables: [] }; }
   throw new Error('Định dạng không hỗ trợ');
 }
-const extractText = async (ext, buf) => (await extractDoc(ext, buf)).text;
 const newRunId = () => new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);
 
 app.post('/api/runs', (req, res) => {
@@ -598,7 +534,7 @@ function knowledgeText(stageId) {
 
 // EDA tất định (lib/eda.js): dùng dữ liệu sạch của chặng 3 nếu có, ngược lại làm sạch "nháp" bằng pre.js của chặng 3.
 // Kết quả lưu ở 00-input/eda/{eda.json,eda.md}; cache theo (file nguồn + nguồn sạch) để không chạy lại mỗi chặng.
-function ensureEda(run) {
+async function ensureEda(run) {
   try {
     const rd0 = runDir(run.id), outDir = path.join(rd0, '00-input', 'eda'), s3 = path.join(rd0, '03-data-etl');
     const dataDir = path.join(rd0, '00-input', 'data');
@@ -612,8 +548,8 @@ function ensureEda(run) {
     if (s3ok) { cleanDir = path.join(s3, 'clean'); checks = path.join(s3, 'data-checks.json'); }
     else {
       const scratch = path.join(outDir, '_scratch'); fs.mkdirSync(scratch, { recursive: true });
-      const r = spawnSync(process.execPath, [path.join(SKILLS, '03-data-etl', 'scripts', 'pre.js'), rd0, scratch], { encoding: 'utf8', timeout: 120000, env: { ...process.env, BIE_ROOT: ROOT }, windowsHide: true });
-      if (r.status !== 0) return '';
+      const r = await runScript('03-data-etl', 'pre.js', rd0, scratch);   // tiến trình con bất đồng bộ: giao diện không bị đứng khi file lớn
+      if (!r || r.code !== 0) return '';
       cleanDir = path.join(scratch, 'clean'); checks = path.join(scratch, 'data-checks.json');
     }
     require('./lib/eda.js').run(cleanDir, checks, outDir);
@@ -634,7 +570,7 @@ function languageRule(f) {
     '- Phần giải thích/lập luận trong result.md vẫn viết tiếng Việt như CLAUDE.md. Tuyệt đối không để lẫn tiếng Việt vào chữ hiển thị trên dashboard.';
 }
 
-function buildPrompt(run, stageIdx, preOut, feedback) {
+async function buildPrompt(run, stageIdx, preOut, feedback) {
   const st = STAGES[stageIdx], meta = skillMeta(st.id);
   const f = run.form, a = f.audience || {}, inDir = path.join(runDir(run.id), '00-input');
   const profile = JSON.parse(rd(path.join(inDir, 'profile.json')) || '{"filename":"","sheets":[]}');
@@ -689,7 +625,7 @@ function buildPrompt(run, stageIdx, preOut, feedback) {
     const slim = { filename: profile.filename, sheets: picked };
     parts.push(`# PROFILE DỮ LIỆU GỐC (file: ${profile.filename}; các bảng/sheet được chọn: ${picked.map((s) => s.name).join(', ') || '—'}; "sample" chỉ là 20 dòng ĐẦU, không đại diện cho toàn bộ dữ liệu)\n\`\`\`json\n` + JSON.stringify(slim, null, 1) + '\n```');
   }
-  if (stageIdx !== 2) { const eda = ensureEda(run); if (eda) parts.push(eda); }
+  if (stageIdx !== 2) { const eda = await ensureEda(run); if (eda) parts.push(eda); }
   for (let i = 0; i < stageIdx; i++) { const t = rd(path.join(runDir(run.id), STAGES[i].id, 'result.md')); parts.push('# OUTPUT CHẶNG ' + (i + 1) + ': ' + STAGES[i].name + '\n' + (t || '(chặng này chưa được chạy — không có kết quả; hãy làm với thông tin hiện có và ghi rõ những gì còn thiếu)')); }
   const ho = handoffText(run, stageIdx); if (ho) parts.push('# FILE BÀN GIAO TỪ CÁC CHẶNG TRƯỚC' + ho);
   if (stageIdx === 3 && f.versions && f.versions.length) {
@@ -857,7 +793,7 @@ async function attemptStage(run, i, feedback, attempt) {
     // 2) gọi model
     markStep(run, i, 'prompt', 'running');
     const meta = skillMeta(st.id);
-    const prompt = buildPrompt(run, i, preOut, feedback);
+    const prompt = await buildPrompt(run, i, preOut, feedback);
     s.promptTokensEst = estTokens(prompt);
     wr(path.join(dir, 'prompt.md'), prompt);
     markStep(run, i, 'prompt', 'done', '~' + fmtK(s.promptTokensEst) + ' token');
@@ -990,7 +926,7 @@ app.post('/api/runs/:id/stages/:n/rerun', (req, res) => {
 });
 // Hoạt động gần đây (chuông thông báo + trạng thái sidebar): flow nào đang chạy / lỗi / đã xong
 app.get('/api/activity', (req, res) => {
-  const ids = fs.readdirSync(OUTPUT).filter((d) => fs.existsSync(path.join(OUTPUT, d, 'run.json'))).sort().reverse();
+  const ids = runIds();
   const items = []; let runningN = 0;
   for (const id of ids.slice(0, 20)) {
     const r = loadRun(id); if (!r || !r.stages || !r.stages.length) continue;   // bỏ phiên nháp chưa chạy
@@ -1084,8 +1020,8 @@ app.post('/api/runs/:id/version/continue', (req, res) => {
   runPipeline(run, 3, false); res.json({ ok: true });
 });
 app.get('/api/runs', (req, res) => {
-  const ids = fs.readdirSync(OUTPUT).filter((d) => fs.existsSync(path.join(OUTPUT, d, 'run.json')));
-  res.json(ids.sort().reverse().map((id) => { const r = loadRun(id); return { id, status: r.status, file: r.file, createdAt: r.createdAt, requirement: r.form?.requirement || '', total: totals(r).total }; }));
+  // run.json hỏng (vd. tắt máy giữa lúc ghi) → bỏ qua phiên đó, không làm hỏng cả danh sách
+  res.json(runIds().map((id) => [id, loadRun(id)]).filter(([, r]) => r && Array.isArray(r.stages)).map(([id, r]) => { return { id, status: r.status, file: r.file, createdAt: r.createdAt, requirement: r.form?.requirement || '', total: totals(r).total }; }));
 });
 app.get('/api/runs/:id', (req, res) => {
   if (!safeId(req.params.id)) return res.sendStatus(400);

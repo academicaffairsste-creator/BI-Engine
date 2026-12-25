@@ -172,7 +172,7 @@ function heroSphere(canvas, onReady) {
     ctx.restore();
   }
 
-  let last = 0, raf = 0;
+  let last = 0;
   const step = (ts) => {
     if (!canvas.isConnected) return;
     const dt = Math.min(.05, last ? (ts - last) / 1000 : .016); last = ts;
@@ -182,9 +182,9 @@ function heroSphere(canvas, onReady) {
       if (blinkT >= 0) { blinkT += dt; if (blinkT > .16) blinkT = -1; }
       lerpTo(dt); draw(dt);
     }
-    raf = requestAnimationFrame(step);
+    requestAnimationFrame(step);
   };
-  if (reduce) { Object.assign(cur, HERO_MOODS.happy); Object.assign(tgt, HERO_MOODS.happy); draw(0); } else raf = requestAnimationFrame(step);
+  if (reduce) { Object.assign(cur, HERO_MOODS.happy); Object.assign(tgt, HERO_MOODS.happy); draw(0); } else requestAnimationFrame(step);
   return { setMood, react, setScale, speak };
 }
 
@@ -198,7 +198,6 @@ function orbEnsure() {
   document.body.appendChild(bub);
   ORB = { el, cv, bub, txt: bub.querySelector('.ob-t'), fill: bub.querySelector('.ob-fill'), mode: 'dock', slot: null, x: -600, y: window.innerHeight, s: .2, size: 104, hop: 1, dismissed: false, view: 'home', run: null, lastSay: 0, chat: 0, typing: 0, said: '', praised: {}, lastKey: '', lastKeyAt: 0, reduce: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches };
   __sph = heroSphere(cv);
-  const reduce = ORB.reduce;
   cv.addEventListener('click', () => { if (ORB.mode === 'home' && !ORB.slot) return; __sph.react('surprised', 900); setTimeout(() => heroSay(HERO_TIPS[Math.floor(Math.random() * HERO_TIPS.length)], 'happy'), 450); ORB.hop = 0; });
   bub.querySelector('.ob-x').onclick = () => { ORB.dismissed = true; bub.hidden = true; };
   let lt = 0;

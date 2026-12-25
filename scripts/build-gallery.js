@@ -41,7 +41,6 @@ for (const f of fs.readdirSync(tdir).filter((x) => x.endsWith('.tmdl'))) {
   }
   tables.push(t);
 }
-const facts = tables.filter((t) => t.measures.length);
 const measures = tables.flatMap((t) => t.measures.map((n) => ({ table: t.name, name: n })));
 const textCols = tables.flatMap((t) => t.columns.filter((c) => c.type === 'string' && !/^(mã|ma|id|code)\b|\bid$/i.test(c.name) && t.name !== 'Calendar').map((c) => ({ table: t.name, name: c.name })));
 const idCols = tables.flatMap((t) => t.columns.filter((c) => c.type === 'string' || c.type === 'int64').map((c) => ({ table: t.name, name: c.name })));

@@ -159,7 +159,6 @@ function autoSuggest() {
 }
 
 // ---------- wizard chrome ----------
-const LOCK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 function refresh() {
   const st = $('#stepper'); if (!st) return;
   // các bước mở tự do: ✓ khi đủ thông tin, "!" khi còn thiếu (không khóa)
@@ -284,7 +283,6 @@ function panel1() {
 
 // ---------- Dữ liệu: chọn NHIỀU file (nhiều CSV, hoặc 1 Excel nhiều sheet / table, hoặc trộn) ----------
 const DATA_EXTS = ['csv', 'tsv', 'xlsx', 'xls', 'xlsm'];
-const dataTotal = (d) => d.files.reduce((n, f) => n + (f.size || 0), 0);
 let dataErr = '';
 function drawDataZone() {
   const host = $('#dz-data'); if (!host) return;
@@ -397,7 +395,6 @@ function drawColors() {
   const add = () => {
     const toks = inp.value.split(/[\s,;]+/).filter(Boolean), bad = []; let full = false;
     for (const t of toks) { if (!HEX6.test(t)) { bad.push(t); continue; } const c = '#' + t.replace('#', '').toUpperCase(); if (A.colors.includes(c)) continue; if (A.colors.length >= 5) { full = true; break; } A.colors.push(c); }
-    const e = $('#hex-err', host);
     const msg = bad.length ? `“${bad.join(', ')}” không phải mã màu 6 ký tự hex (0-9, A-F)` : full ? 'Đã đủ 5 mã màu, các mã còn lại được bỏ qua' : '';
     drawColors(); refresh(); if (msg) { const e2 = $('#hex-err'); e2.textContent = msg; e2.hidden = false; }
   };

@@ -113,8 +113,7 @@ async function vHome(id) {
       else if (a === 'done' && b === 'done') c = 'done';
       else if (a === 'done') c = 'ready';
       g.setAttribute('class', 'edge ' + c);
-      const t = g.querySelector('.lbl'); const src = run?.stages?.[i - 1];
-      t.textContent = '';
+      g.querySelector('.lbl').textContent = '';
     });
   };
   const update = (r) => {

@@ -21,7 +21,6 @@ if (!runDir || !stageDir) { console.error('Usage: node post.js <runDir> <stageDi
 const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
 const checks = readJson(path.join(stageDir, 'data-checks.json'));
 if (!checks || !checks.tables || !checks.tables.length) { console.error('Thiếu data-checks.json (pre.js chưa chạy hoặc không có bảng)'); process.exit(1); }
-const run = readJson(path.join(runDir, 'run.json')) || {};
 const warnings = [];
 const warn = (m) => { warnings.push(m); console.log('⚠ ' + m); };
 const ieq = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
@@ -31,7 +30,6 @@ if (!spec) { console.log('Model không cung cấp model-spec.json (hoặc JSON l
 
 const TYPES = new Set(['int', 'decimal', 'text', 'date', 'datetime', 'bool']);
 const byName = (name) => checks.tables.find((t) => ieq(t.name, name));
-const colOf = (t, name) => t.columns.find((c) => ieq(c.name, name));
 const relCand = (checks.relationships && checks.relationships.candidates) || [];
 
 // ---------- bảng ----------
@@ -59,7 +57,6 @@ for (const st of specTables) if (st && st.name && !byName(st.name)) warn(`Model 
 
 // ---------- quan hệ ----------
 const relations = [];
-const typeOf = (tn, cn) => { const t = tables.find((x) => ieq(x.name, tn)); const c = t && t.columns.find((x) => ieq(x.name, cn)); return c && c.type; };
 const addRel = (r, source) => {
   const ft = tables.find((x) => ieq(x.name, r.fromTable)), tt = tables.find((x) => ieq(x.name, r.toTable));
   if (!ft || !tt) return warn(`Quan hệ (${source}) ${r.fromTable}→${r.toTable}: bảng không tồn tại → bỏ`);

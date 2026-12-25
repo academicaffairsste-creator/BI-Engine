@@ -62,12 +62,8 @@ function findDataFiles() {
 function readWb(f) {
   const ext = path.extname(f.name).toLowerCase();
   if (ext === '.csv' || ext === '.tsv') {
-    const txt = f.buf.toString('utf8').replace(/^\ufeff/, '');
-    const first = txt.split(/\r?\n/, 1)[0] || '';
-    const cnt = (ch) => (first.match(new RegExp('\\' + ch, 'g')) || []).length;
-    let FS = ext === '.tsv' ? '\t' : ',';
-    if (ext === '.csv') { const sc = cnt(';'), cc = cnt(','), tc = cnt('\t'); if (tc > cc && tc > sc) FS = '\t'; else if (sc > cc) FS = ';'; }
-    return XLSX.read(txt, { type: 'string', raw: true, FS });
+    const { text, FS } = DS.csvSource(f.buf, f.name);
+    return XLSX.read(text, { type: 'string', raw: true, FS });
   }
   return XLSX.read(f.buf, { type: 'buffer', cellNF: true, cellFormula: true, cellStyles: true });
 }
@@ -190,7 +186,7 @@ function cleanSheet(name, grid) {
   body = keepIdx.map((i) => body[i]);
 
   // R2 cột trống hoàn toàn (cả tiêu đề lẫn dữ liệu)
-  const ncol = Math.max(headerRow.length, ...body.map((r) => r.length), 0);
+  const ncol = body.reduce((n, r) => Math.max(n, r.length), headerRow.length);   // không dùng Math.max(...mảng): tràn stack khi bảng quá ~120 nghìn dòng
   const colKeep = [];
   for (let c = 0; c < ncol; c++) { if (!isBlank(headerRow[c]) || body.some((r) => !isBlank(r[c]))) colKeep.push(c); }
   if (ncol - colKeep.length > 0) { setRule(1, 'fixed', `${(log.rules[RULES[1]].detail ? log.rules[RULES[1]].detail + '; ' : '')}đã xóa ${ncol - colKeep.length} cột trống hoàn toàn`); log.actions.push(`Xóa ${ncol - colKeep.length} cột trống`); }
@@ -283,7 +279,6 @@ function cleanSheet(name, grid) {
 
     // số
     const nums = vals.map((v) => (isBlank(v) ? null : (looksLikeCode(v) ? null : parseNumber(v))));
-    const numOk = nn.filter((v, i) => true).length; // placeholder để rõ nghĩa
     const parsedCount = vals.filter((v, i) => !isBlank(v) && nums[i] !== null).length;
     const codeCount = nn.filter((v) => looksLikeCode(v)).length;
     const textCount = total - parsedCount - codeCount;
@@ -321,7 +316,7 @@ function cleanSheet(name, grid) {
     const vs = table.rows.map((r) => r[k]).filter((x) => x !== '');
     const set = new Set(vs);
     c.nulls = nrows - vs.length; c.distinct = set.size; c.unique = vs.length > 0 && set.size === vs.length && c.nulls === 0;
-    if (c.type === 'int' || c.type === 'decimal') { const ns = vs.map(Number); c.min = Math.min(...ns); c.max = Math.max(...ns); c.sum = Math.round(ns.reduce((a, b) => a + b, 0) * 100) / 100; }
+    if (c.type === 'int' || c.type === 'decimal') { let lo = Infinity, hi = -Infinity, sum = 0; for (const x of vs) { const n = Number(x); if (n < lo) lo = n; if (n > hi) hi = n; sum += n; } c.min = lo; c.max = hi; c.sum = Math.round(sum * 100) / 100; }
     else if (c.type === 'date' || c.type === 'datetime') { const s = [...vs].sort(); c.min = s[0]; c.max = s[s.length - 1]; }
     else c.examples = [...set].slice(0, 5);
   });

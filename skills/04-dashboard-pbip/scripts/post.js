@@ -44,7 +44,7 @@ const run = readJson(path.join(runDir, 'run.json')) || {};
 const EN = !!(run.form && run.form.dashboardLanguage === 'en'); // chữ hiển thị trên dashboard bằng tiếng Anh
 const modelSpec = readJson(path.join(runDir, '03-data-etl', 'model-spec.json'));
 const mjson = readJson(path.join(runDir, '02-key-metrics', 'measures.json'));
-const warnings = [], fatals = [];
+const warnings = [];
 const warn = (m) => { warnings.push(m); console.log('⚠ ' + m); };
 if (!modelSpec || !modelSpec.tables || !modelSpec.tables.length) { console.error('Thiếu 03-data-etl/model-spec.json — chạy lại chặng Data (ETL) trước.'); process.exit(1); }
 const cleanDir = path.join(runDir, '03-data-etl', 'clean');
@@ -63,8 +63,6 @@ const safeName = (s) => String(s || 'BIE_Dashboard').normalize('NFD').replace(/[
 const lit = (v) => ({ expr: { Literal: { Value: String(v) } } });
 const litS = (s) => lit("'" + String(s).replace(/'/g, "''") + "'");
 const litB = (b) => lit(b ? 'true' : 'false');
-const litN = (n) => lit(String(n) + 'D');
-const solid = (hex) => ({ solid: { color: litS(hex) } });
 
 // ============ mô hình ============
 const tables = modelSpec.tables.filter((t) => fs.existsSync(path.join(cleanDir, t.file)));
@@ -198,7 +196,6 @@ const ROLES = {
   tableEx: { columns: 'Values', values: 'Values' },
   slicer: { field: 'Values' },
 };
-const HORIZ = new Set(['clusteredBarChart', 'stackedBarChart', 'hundredPercentStackedBarChart']);
 const AXIS_CHARTS = new Set(['clusteredBarChart', 'clusteredColumnChart', 'stackedBarChart', 'stackedColumnChart', 'hundredPercentStackedBarChart', 'hundredPercentStackedColumnChart', 'lineChart', 'areaChart', 'lineClusteredColumnComboChart', 'waterfallChart']);
 const PIE = new Set(['donutChart', 'pieChart']);
 
@@ -209,7 +206,7 @@ const sortExpr = (f) => f.field;
 function buildVisual(v, pageId, z) {
   const type = ROLES[v.type] ? v.type : null;
   if (!type) { warn(`Visual "${v.id || v.title}": loại "${v.type}" chưa hỗ trợ → bỏ (hỗ trợ: ${Object.keys(ROLES).join(', ')})`); return null; }
-  const R = ROLES[type]; const q = {}; const used = [];
+  const R = ROLES[type]; const q = {};
   const addProj = (role, p) => { (q[role] = q[role] || { projections: [] }).projections.push(p); };
   const getM = (names, label) => {
     const out = [];
