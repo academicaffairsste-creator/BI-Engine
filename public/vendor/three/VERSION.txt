@@ -1,0 +1,3 @@
+three.js 0.188.0 (MIT) - ban nen, dung cho public/hero3d.js.
+Tao lai: npm pack three@0.188.0, giai nen, roi
+  npx esbuild package/build/three.module.js --bundle --minify --format=esm --outfile=three.module.min.js
